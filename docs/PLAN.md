@@ -50,11 +50,14 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
 - `cliente`:
   - Datos personales: nombre, apellido, DNI/CUIT (opcional), observaciones.
   - Contacto: domicilio (calle, número, localidad, provincia, CP), teléfono, teléfono alternativo, correo.
-- `paciente`: cliente_id, nombre, especie, raza (opcional), color (opcional), sexo (macho, hembra o desconocido), castrado (opcional) y fecha_nacimiento (opcional).
+  - Baja lógica: `activo` y `motivo_baja` (opcional). Un cliente dado de baja no se borra ni aparece en la búsqueda normal, pero se puede reactivar (decisión del usuario, 2026-12-09).
+  - El DNI/CUIT es opcional, pero si se carga no puede repetirse.
+- `paciente`: cliente_id, nombre, especie (texto libre), raza (texto libre, opcional), color (opcional), sexo (macho, hembra o desconocido), castrado (opcional) y fecha_nacimiento (opcional).
   - Si no hay fecha de nacimiento: `edad_declarada_anios`, `edad_declarada_meses` y `edad_declarada_fecha`. La edad sigue avanzando sola desde que se cargó.
-  - Otros campos: activo y fallecido.
+  - Otros campos: activo, `motivo_baja` (opcional) y fallecido. Un animal fallecido sigue en la ficha, marcado.
   - La edad se calcula en el servicio: con la fecha de nacimiento si existe, y si no con la edad declarada más el tiempo transcurrido.
-  - La especie es una tabla de catálogo que se puede ampliar, para filtrar y hacer reportes.
+  - La especie y la raza son texto libre que carga el veterinario, no un catálogo (decisión del usuario, 2026-12-09). Más adelante, con datos cargados, se puede armar una lista de especies a partir de los valores existentes (por ejemplo, para sugerencias o reportes).
+- **Búsqueda:** sin distinguir mayúsculas ni acentos (extensión `unaccent` de PostgreSQL). En los teléfonos se comparan solo los dígitos.
 
 **Sección 1 — Historial sanitario**
 - `vacuna`: paciente_id, nombre_comercial, laboratorio, numero_lote, fecha_aplicacion y fecha_proxima_dosis. No guarda la fecha de vencimiento del producto (decisión del usuario).
