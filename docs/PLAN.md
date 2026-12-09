@@ -99,7 +99,29 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
    - Alembic inicializado.
    - Fixture de BD de test.
    - Notas: PostgreSQL de desarrollo corre en Docker (`docker compose up -d`, bases `docvet` y `docvet_test`). La configuración local va en `config.toml` (copiar de `config.example.toml`). El fixture de test exige que la base termine en `_test` porque recrea el esquema `public`. Todavía no hay migraciones: la primera se genera en la fase 2 con `uv run alembic revision --autogenerate`, después de importar los modelos en `migrations/env.py`.
-2. **Usuarios y permisos:** modelos, hash, servicio de autenticación, verificador de permisos y tests de cada regla (propietario todo, usuario nuevo solo lectura, permisos asignados).
+2. ✅ **Usuarios y permisos** (completado 2026-12-08): modelos, hash, servicio de autenticación, verificador de permisos y tests de cada regla (propietario todo, usuario nuevo solo lectura, permisos asignados).
+   - Convenciones para las fases siguientes:
+     - Los servicios reciben `session` y `actor`, hacen `flush()` y nunca `commit()`: la transacción la maneja quien llama (la interfaz).
+     - Antes de chequear permisos, recargar el actor con `actor_vigente(session, actor)` (`services/actor.py`), así una baja o un cambio de permisos hecho desde otra PC rige de inmediato.
+     - Los modelos usan `TimestampMixin` y `AuditoriaMixin` (`db/mixins.py`), y los servicios completan `created_by` y `updated_by` con `actor.id`.
+     - Los errores de negocio heredan de `DocVetError` (`errores.py`). Para distinguir violaciones de unicidad, usar `restriccion_violada(error)` (`db/restricciones.py`) con savepoints (`begin_nested`).
+     - Los DTOs de entrada van en `services/esquemas.py` (pydantic). Las claves se manejan como `SecretStr`.
+   - Detalles:
+     - `permiso_usuario.permiso` es texto. Los valores que esta versión no conoce se leen como `PermisoDesconocido` y se conservan.
+     - Un índice único parcial garantiza un solo propietario.
+   - Recuperación de acceso del propietario (`services/cuenta.py`):
+     - En el primer arranque se genera una **clave de recuperación** (formato `XXXX-XXXX-XXXX-XXXX-XXXX`, sin caracteres que se confundan). Solo se guarda su hash.
+     - Sin iniciar sesión, `recuperar_acceso_propietario` define una contraseña nueva con esa clave.
+     - Con la sesión iniciada:
+       - `cambiar_clave_propia`: cualquier usuario, con su contraseña actual.
+       - `cambiar_clave_con_recuperacion`: solo el propietario.
+       - `regenerar_clave_recuperacion`: el propietario, con su contraseña actual.
+     - La clave de recuperación sirve una sola vez. Cada uso o regeneración devuelve una nueva.
+   - **Para la fase 7 (interfaz):**
+     - El asistente de primer arranque debe mostrar la clave de recuperación y pedir confirmar que se anotó.
+     - El login debe tener la opción "Olvidé mi contraseña".
+     - Debe haber una pantalla "Mi cuenta" para cambiar la contraseña y regenerar la clave.
+     - Cada vez que un servicio devuelva una clave de recuperación nueva, hay que mostrarla.
 3. **Clientes y pacientes:** modelos, servicios CRUD con permisos, búsqueda y cálculo de edad. Tests incluidos.
 4. **Historial sanitario:** vacunas, antirrábica y desparasitaciones, con sus validaciones y tests.
 5. **Historia clínica:** consulta, examen por sistemas precargado, baja lógica y tests.

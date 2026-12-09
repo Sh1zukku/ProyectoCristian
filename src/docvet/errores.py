@@ -1,0 +1,33 @@
+"""Errores de negocio de DocVet. La interfaz los muestra al usuario."""
+
+
+class DocVetError(Exception):
+    """Base de los errores de negocio."""
+
+
+class PermisoDenegado(DocVetError):
+    """El usuario no tiene permiso para la operación."""
+
+
+class CredencialesInvalidas(DocVetError):
+    """Usuario o contraseña incorrectos, o usuario dado de baja."""
+
+
+class PrimerArranqueYaRealizado(DocVetError):
+    """Ya existen usuarios: no se puede volver a crear el propietario inicial."""
+
+
+class UsuarioDuplicado(DocVetError):
+    """Ya existe un usuario con ese nombre de usuario."""
+
+
+class NoEncontrado(DocVetError):
+    """El registro pedido no existe."""
+
+
+class DatosInvalidos(DocVetError):
+    """Los datos recibidos no son válidos."""
+
+
+class OperacionNoPermitida(DocVetError):
+    """La operación dejaría el sistema en un estado inválido."""
