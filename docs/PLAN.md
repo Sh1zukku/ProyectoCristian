@@ -1,0 +1,124 @@
+# Plan: DocVet — Etapa 1: Ficha médica veterinaria
+
+## Contexto
+DocVet es una app de escritorio para una veterinaria. Más adelante sumará stock de productos y tickets de venta. Esta primera etapa cubre solo la **ficha médica**: usuarios con permisos, clientes, animales y, por cada animal, tres secciones (historial sanitario, historia clínica y estudios complementarios).
+La carpeta del proyecto está vacía, así que se arranca de cero.
+
+**Decisiones tomadas**
+- **Lenguaje y datos:** Python con PostgreSQL. Los tests van con pytest.
+- **Interfaz:** PySide6 (Qt).
+- **Despliegue:** por ahora una sola PC. Después PostgreSQL podría pasar a un servidor en red con varias PCs. Por eso la conexión se configura y no queda fija en el código.
+- **Adjuntos:** se guardan dentro de PostgreSQL (`bytea`) en una tabla aparte, y su contenido se carga solo al pedirlo.
+
+## Stack
+- **Lenguaje:** Python 3.12 y `pyproject.toml`, con dependencias manejadas por `uv` (o `pip`).
+- **Interfaz y datos:** PySide6, SQLAlchemy 2.0 (ORM tipado), psycopg 3 y Alembic para las migraciones.
+- **Validación:** pydantic v2 para los DTOs y la validación de formularios en la capa de servicios.
+- **Contraseñas:** `argon2-cffi` para el hash.
+- **Tests:** pytest, pytest-qt (interfaz) y pytest-cov. El linter es `ruff`.
+- **Configuración:** archivo `config.toml` o variable de entorno `DOCVET_DATABASE_URL`. Pasar a un servidor en red es solo cambiar la URL.
+
+## Arquitectura (por capas)
+La interfaz no toca el ORM directamente. Así, cuando lleguen stock y ventas, se agregan como módulos nuevos sin rehacer lo anterior.
+```
+src/docvet/
+  config.py            # carga de configuración (URL de la BD, límite de adjuntos)
+  db/                  # engine, sessionmaker, Base declarativa, mixins (timestamps, auditoría)
+  models/              # usuarios, clientes, pacientes, sanidad, clínica, estudios
+  services/            # lógica de negocio + chequeo de permisos (sin Qt)
+  auth/                # hashing, sesión actual, permisos
+  ui/                  # PySide6: login, ventana principal, vistas y diálogos
+  app.py               # punto de entrada
+migrations/            # Alembic
+tests/                 # unit (servicios/modelos) + ui (pytest-qt)
+```
+
+## Modelo de datos
+Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` (FK a usuario). Los registros médicos no se borran físicamente: usan baja lógica (`anulado`, con motivo), para mantener la trazabilidad de la historia clínica.
+
+**Usuarios y permisos**
+- `usuario`: username, nombre, hash de contraseña, `es_propietario` (bool), activo.
+- `permiso_usuario`: (usuario_id, permiso). Los permisos son un enum fijo en código:
+  - `clientes.editar`, `pacientes.editar`
+  - `sanidad.editar`, `clinica.editar`, `estudios.editar`
+  - `registros.anular`
+- **Lectura:** siempre permitida para cualquier usuario activo. Es el permiso por defecto del usuario nuevo.
+- **Propietario (veterinario):** hace todo, sin chequeo, y es el único que gestiona usuarios y permisos.
+- **Primer arranque:** si no hay usuarios, un asistente crea la cuenta del propietario.
+
+**Clientes y pacientes**
+- `cliente`:
+  - Datos personales: nombre, apellido, DNI/CUIT (opcional), observaciones.
+  - Contacto: domicilio (calle, número, localidad, provincia, CP), teléfono, teléfono alternativo, correo.
+- `paciente`: cliente_id, nombre, especie, raza (opcional), color (opcional), sexo (macho, hembra o desconocido), castrado (opcional) y fecha_nacimiento (opcional).
+  - Si no hay fecha de nacimiento: `edad_declarada_anios`, `edad_declarada_meses` y `edad_declarada_fecha`. La edad sigue avanzando sola desde que se cargó.
+  - Otros campos: activo y fallecido.
+  - La edad se calcula en el servicio: con la fecha de nacimiento si existe, y si no con la edad declarada más el tiempo transcurrido.
+  - La especie es una tabla de catálogo que se puede ampliar, para filtrar y hacer reportes.
+
+**Sección 1 — Historial sanitario**
+- `vacuna`: paciente_id, nombre_comercial, laboratorio, numero_lote, fecha_aplicacion y fecha_proxima_dosis. No guarda la fecha de vencimiento del producto (decisión del usuario).
+- `antirrabica`: paciente_id, marca_comercial, principio_activo, fecha_administracion, dosis y fecha_proximo_refuerzo (opcional).
+- `desparasitacion`: paciente_id, tipo (interna o externa), marca_comercial, principio_activo, fecha_administracion, dosis y fecha_proximo_tratamiento (opcional).
+- **Validación:** la fecha de la próxima dosis, refuerzo o tratamiento tiene que ser posterior a la de aplicación.
+
+**Sección 2 — Historia clínica** (`consulta`, una fila por consulta)
+- **Fecha:** fecha_consulta y veterinario (usuario).
+- **Anamnesis:** motivo_consulta, historia y relato_propietario.
+- **Examen físico:** peso_kg, temperatura_c, frecuencia_cardiaca (HR), frecuencia_respiratoria (RR), tllc_seg (CRT) y mucosas (MM).
+- **Examen por sistemas** (`consulta_sistema`): por cada sistema de un catálogo fijo, estado (normal o anormal) y hallazgos.
+  - Sistemas: tegumentario, ojos, oídos, boca y dientes, linfonódulos, cardiovascular, respiratorio, digestivo, urinario, reproductor, musculoesquelético y nervioso.
+  - Al crear la consulta se generan todos los sistemas como "normal". Así el examen siempre informa todos los sistemas, también los normales.
+- **Evaluación:** diagnosticos_diferenciales, diagnostico_provisorio (presuntivo) y diagnostico_final (definitivo).
+- **Plan:** plan_diagnostico, plan_terapeutico, pronostico, indicaciones_propietario y fecha_control.
+- **Interfaz:** lista cronológica de consultas y un botón "Nueva consulta" que abre un formulario con pestañas Anamnesis / Examen / Evaluación / Plan.
+
+**Sección 3 — Estudios complementarios**
+- `estudio`: paciente_id, consulta_id (opcional, para vincularlo a una consulta), tipo (laboratorio, radiografía, ecografía, citología u otro), fecha, descripción e interpretación.
+- `estudio_adjunto`: estudio_id, nombre_archivo, mime_type, tamaño_bytes, sha256 y `contenido bytea`.
+  - Va en una tabla separada y con carga diferida (`deferred`): listar estudios no trae los binarios.
+  - Hay un límite de tamaño configurable (por ejemplo 25 MB por archivo).
+- **Interfaz:** adjuntar varios archivos, abrirlos (se extraen a un temporal y se abren con la app del sistema) y descargarlos.
+
+## Funcionalidades de interfaz (etapa 1)
+1. Login y asistente de primer arranque.
+2. Ventana principal: buscador de clientes (por apellido, nombre, teléfono o nombre de mascota).
+3. Ficha del cliente: datos y lista de animales.
+4. Ficha del animal con 3 pestañas: Sanidad, Historia clínica y Estudios.
+5. Administración de usuarios (solo propietario): alta, baja, reseteo de clave y casillas de permisos.
+6. Los botones de edición se ocultan o deshabilitan según los permisos. Además, el servicio vuelve a validar el permiso y lanza `PermisoDenegado`, así la seguridad no depende de la interfaz.
+
+## Fases de implementación (con TDD en cada una)
+0. ✅ **Guardar el plan para futuras sesiones** (completado 2026-12-08):
+   - Copiar este plan a `docs/PLAN.md` dentro del proyecto. Cada sesión futura retoma desde ahí y marca las fases completadas.
+   - Crear un `CLAUDE.md` en la raíz que apunte a `docs/PLAN.md`.
+   - Registrar en la memoria de Claude un puntero a ese archivo.
+1. ✅ **Base del proyecto** (completado 2026-12-08):
+   - `pyproject.toml`, estructura de carpetas, configuración de ruff y pytest.
+   - Configuración, engine y sesión.
+   - Alembic inicializado.
+   - Fixture de BD de test.
+   - Notas: PostgreSQL de desarrollo corre en Docker (`docker compose up -d`, bases `docvet` y `docvet_test`). La configuración local va en `config.toml` (copiar de `config.example.toml`). El fixture de test exige que la base termine en `_test` porque recrea el esquema `public`. Todavía no hay migraciones: la primera se genera en la fase 2 con `uv run alembic revision --autogenerate`, después de importar los modelos en `migrations/env.py`.
+2. **Usuarios y permisos:** modelos, hash, servicio de autenticación, verificador de permisos y tests de cada regla (propietario todo, usuario nuevo solo lectura, permisos asignados).
+3. **Clientes y pacientes:** modelos, servicios CRUD con permisos, búsqueda y cálculo de edad. Tests incluidos.
+4. **Historial sanitario:** vacunas, antirrábica y desparasitaciones, con sus validaciones y tests.
+5. **Historia clínica:** consulta, examen por sistemas precargado, baja lógica y tests.
+6. **Estudios y adjuntos:** subida, descarga, límite de tamaño, hash y carga diferida. Tests incluidos.
+7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
+8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
+
+## Estrategia de tests
+- Se usa un PostgreSQL real con una base `docvet_test`, porque SQLite no se comporta igual con `bytea`, los enums y las fechas.
+- La URL se toma de `DOCVET_TEST_DATABASE_URL`.
+- El esquema se crea una vez por sesión con las migraciones de Alembic, lo que también valida las migraciones.
+- Cada test corre dentro de una transacción que se revierte al final.
+- Tests de servicios (la mayoría), de modelos y restricciones, y de humo de la interfaz con pytest-qt.
+
+## Verificación
+- `uv run pytest --cov=docvet`: todos los tests en verde.
+- `uv run alembic upgrade head` sobre una base vacía, y `alembic downgrade base` / `upgrade` para validar las migraciones.
+- `uv run python -m docvet`:
+  1. Crear el propietario y crear un usuario empleado.
+  2. Verificar que el empleado solo ve los datos, y que puede editar cuando se le asigna un permiso.
+  3. Cargar un cliente con 2 animales, una vacuna, una antirrábica, una desparasitación y una consulta completa.
+  4. Cargar un estudio con un PDF y una imagen, abrirlos y comprobar que se ven correctamente.

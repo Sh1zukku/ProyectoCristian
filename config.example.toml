@@ -1,0 +1,6 @@
+# Copiar como config.toml y ajustar. Solo opciones sin secretos:
+# la URL de la base (con usuario y contraseña) va en .env como DOCVET_DATABASE_URL.
+
+[adjuntos]
+# Tamaño máximo de cada archivo adjunto a un estudio, en MB.
+max_mb = 25
