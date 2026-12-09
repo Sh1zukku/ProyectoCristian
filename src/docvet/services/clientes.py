@@ -4,6 +4,9 @@ Leer está permitido a cualquier usuario activo; el resto requiere
 ``clientes.editar``.
 """
 
+import re
+
+from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +14,7 @@ from docvet.auth.permisos import Permiso, exigir_lectura, exigir_permiso
 from docvet.db.restricciones import restriccion_violada
 from docvet.errores import ClienteDuplicado, NoEncontrado
 from docvet.models.cliente import UQ_DNI_CUIT, Cliente
+from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosCliente
@@ -59,6 +63,60 @@ def obtener_cliente(session: Session, actor: Usuario, cliente_id: int) -> Client
     """Devuelve el cliente, también si está dado de baja."""
     exigir_lectura(actor_vigente(session, actor))
     return _obtener(session, cliente_id)
+
+
+def buscar_clientes(
+    session: Session,
+    actor: Usuario,
+    texto: str,
+    *,
+    incluir_inactivos: bool = False,
+    limite: int = 50,
+) -> list[Cliente]:
+    """Busca por apellido, nombre, nombre de mascota o teléfono.
+
+    No distingue mayúsculas ni acentos. Los teléfonos se comparan solo por
+    dígitos, y solo si el texto tiene al menos 3. Con texto vacío devuelve
+    los primeros clientes en orden alfabético.
+    """
+    exigir_lectura(actor_vigente(session, actor))
+    consulta = select(Cliente)
+    if not incluir_inactivos:
+        consulta = consulta.where(Cliente.activo)
+    texto = texto.strip()
+    if texto:
+        consulta = consulta.where(_coincide(texto))
+    consulta = consulta.order_by(
+        _normalizado(Cliente.apellido), _normalizado(Cliente.nombre), Cliente.id
+    ).limit(limite)
+    return list(session.scalars(consulta))
+
+
+def _coincide(texto: str) -> ColumnElement[bool]:
+    patron = func.unaccent(func.lower(f"%{_escapar_like(texto)}%"))
+    condiciones = [
+        _normalizado(Cliente.apellido).like(patron, escape="\\"),
+        _normalizado(Cliente.nombre).like(patron, escape="\\"),
+        exists().where(
+            Paciente.cliente_id == Cliente.id,
+            _normalizado(Paciente.nombre).like(patron, escape="\\"),
+        ),
+    ]
+    digitos = re.sub(r"\D", "", texto)
+    if len(digitos) >= 3:
+        condiciones += [
+            func.regexp_replace(columna, r"\D", "", "g").like(f"%{digitos}%")
+            for columna in (Cliente.telefono, Cliente.telefono_alternativo)
+        ]
+    return or_(*condiciones)
+
+
+def _normalizado(columna: ColumnElement[str]) -> ColumnElement[str]:
+    return func.unaccent(func.lower(columna))
+
+
+def _escapar_like(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _guardar(
