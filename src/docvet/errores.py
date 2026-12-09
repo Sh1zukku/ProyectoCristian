@@ -31,3 +31,7 @@ class DatosInvalidos(DocVetError):
 
 class OperacionNoPermitida(DocVetError):
     """La operación dejaría el sistema en un estado inválido."""
+
+
+class ClienteDuplicado(DocVetError):
+    """Ya existe un cliente con ese DNI/CUIT."""
