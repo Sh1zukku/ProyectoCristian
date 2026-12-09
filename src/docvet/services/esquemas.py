@@ -1,7 +1,8 @@
 """DTOs de entrada validados con pydantic."""
 
 import re
-from typing import Annotated, Any
+from datetime import date
+from typing import Annotated, Any, Self
 
 from pydantic import (
     AfterValidator,
@@ -13,7 +14,10 @@ from pydantic import (
     StringConstraints,
     TypeAdapter,
     field_validator,
+    model_validator,
 )
+
+from docvet.models.paciente import Sexo
 
 Username = Annotated[str, Field(pattern=r"^[a-z0-9._-]{3,50}$")]
 Nombre = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -97,3 +101,45 @@ class DatosCliente(BaseModel):
     telefono: Texto120 = None
     telefono_alternativo: Texto120 = None
     correo: Correo = None
+
+
+class DatosPaciente(BaseModel):
+    """Datos de un paciente, para el alta y para la edición (reemplaza todos).
+
+    La edad se indica con la fecha de nacimiento o con la edad declarada
+    (años, meses opcionales y la fecha en que se declaró), nunca con ambas.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    nombre: Nombre
+    # Texto libre que carga el veterinario.
+    especie: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    raza: Texto120 = None
+    color: Texto120 = None
+    sexo: Sexo = Sexo.DESCONOCIDO
+    castrado: bool | None = None
+    fecha_nacimiento: date | None = None
+    edad_declarada_anios: Annotated[int, Field(ge=0, le=40)] | None = None
+    edad_declarada_meses: Annotated[int, Field(ge=0, le=11)] | None = None
+    edad_declarada_fecha: date | None = None
+
+    @model_validator(mode="after")
+    def _validar_edad(self) -> Self:
+        declarada = (
+            self.edad_declarada_anios,
+            self.edad_declarada_meses,
+            self.edad_declarada_fecha,
+        )
+        hay_declarada = any(valor is not None for valor in declarada)
+        if self.fecha_nacimiento is not None and hay_declarada:
+            raise ValueError("Indicá la fecha de nacimiento o la edad declarada, no ambas.")
+        if hay_declarada and (
+            self.edad_declarada_anios is None or self.edad_declarada_fecha is None
+        ):
+            raise ValueError("La edad declarada necesita los años y la fecha en que se declaró.")
+        hoy = date.today()
+        for fecha in (self.fecha_nacimiento, self.edad_declarada_fecha):
+            if fecha is not None and fecha > hoy:
+                raise ValueError("Las fechas no pueden ser posteriores a hoy.")
+        return self

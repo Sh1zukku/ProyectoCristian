@@ -62,3 +62,24 @@ def test_restar_meses_ajusta_fin_de_mes() -> None:
 
 def test_restar_meses_cruza_anios() -> None:
     assert restar_meses(date(2026, 2, 15), 14) == date(2024, 12, 15)
+
+
+def test_la_edad_de_un_fallecido_se_detiene_en_la_fecha_de_fallecimiento() -> None:
+    paciente = _paciente(
+        fecha_nacimiento=date(2010, 5, 1),
+        fallecido=True,
+        fecha_fallecimiento=date(2020, 8, 15),
+    )
+
+    assert calcular_edad(paciente, date(2026, 12, 9)) == Edad(10, 3)
+
+
+def test_la_edad_declarada_de_un_fallecido_tambien_se_detiene() -> None:
+    paciente = _paciente(
+        edad_declarada_anios=3,
+        edad_declarada_fecha=date(2020, 1, 1),
+        fallecido=True,
+        fecha_fallecimiento=date(2021, 1, 1),
+    )
+
+    assert calcular_edad(paciente, date(2026, 12, 9)) == Edad(4, 0)

@@ -9,6 +9,7 @@ from docvet.db.mixins import AuditoriaMixin, TimestampMixin
 from docvet.models.cliente import Cliente
 
 CK_EDAD_UNICA = "ck_paciente_edad_unica"
+CK_FALLECIMIENTO = "ck_paciente_fallecimiento_con_fecha"
 
 
 class Sexo(StrEnum):
@@ -30,6 +31,11 @@ class Paciente(TimestampMixin, AuditoriaMixin, Base):
         CheckConstraint(
             "edad_declarada_meses IS NULL OR edad_declarada_meses BETWEEN 0 AND 11",
             name="meses_validos",
+        ),
+        # Un fallecido siempre tiene fecha de fallecimiento, y solo él la tiene.
+        CheckConstraint(
+            "fallecido = (fecha_fallecimiento IS NOT NULL)",
+            name="fallecimiento_con_fecha",
         ),
     )
 
@@ -64,6 +70,8 @@ class Paciente(TimestampMixin, AuditoriaMixin, Base):
     activo: Mapped[bool] = mapped_column(default=True, server_default=true())
     motivo_baja: Mapped[str | None] = mapped_column(Text)
     fallecido: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # La edad de un fallecido se calcula hasta esta fecha.
+    fecha_fallecimiento: Mapped[date | None]
 
     cliente: Mapped[Cliente] = relationship(back_populates="pacientes")
 

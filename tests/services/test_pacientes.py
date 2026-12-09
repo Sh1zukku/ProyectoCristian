@@ -1,0 +1,318 @@
+from collections.abc import Callable
+from datetime import date, timedelta
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from docvet.auth.permisos import Permiso
+from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
+from docvet.models.cliente import Cliente
+from docvet.models.paciente import Paciente, Sexo
+from docvet.models.usuario import Usuario
+from docvet.services.clientes import dar_de_baja_cliente
+from docvet.services.edad import Edad, calcular_edad
+from docvet.services.esquemas import DatosPaciente
+from docvet.services.pacientes import (
+    crear_paciente,
+    dar_de_baja_paciente,
+    editar_paciente,
+    listar_pacientes,
+    marcar_fallecido,
+    obtener_paciente,
+    reactivar_paciente,
+)
+
+ConPermisos = Callable[..., Usuario]
+
+FIRULAIS = DatosPaciente(
+    nombre="Firulais",
+    especie="Canino",
+    raza="Caniche",
+    sexo=Sexo.MACHO,
+    castrado=True,
+    fecha_nacimiento=date(2020, 3, 15),
+)
+
+
+@pytest.fixture
+def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
+    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
+
+
+# --- Alta ---
+
+
+def test_crear_paciente_con_permiso_registra_auditoria(
+    db_session: Session, cliente: Cliente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.PACIENTES_EDITAR)
+
+    paciente = crear_paciente(db_session, empleado, cliente.id, FIRULAIS)
+
+    assert paciente.id is not None
+    assert paciente.cliente is cliente
+    assert (paciente.especie, paciente.raza, paciente.sexo) == ("Canino", "Caniche", Sexo.MACHO)
+    assert paciente.activo is True
+    assert paciente.fallecido is False
+    assert paciente.created_by == paciente.updated_by == empleado.id
+
+
+def test_crear_paciente_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, cliente: Cliente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.CLIENTES_EDITAR)
+
+    with pytest.raises(PermisoDenegado):
+        crear_paciente(db_session, empleado, cliente.id, FIRULAIS)
+
+
+def test_especie_y_raza_son_texto_libre(
+    db_session: Session, propietario: Usuario, cliente: Cliente
+) -> None:
+    datos = DatosPaciente(nombre="Pepe", especie="  Hurón ", raza="")
+
+    paciente = crear_paciente(db_session, propietario, cliente.id, datos)
+
+    assert paciente.especie == "Hurón"
+    assert paciente.raza is None
+    assert paciente.sexo is Sexo.DESCONOCIDO
+
+
+def test_especie_vacia_lanza_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        DatosPaciente(nombre="Pepe", especie="   ")
+
+
+def test_no_se_agregan_animales_a_un_cliente_dado_de_baja(
+    db_session: Session, propietario: Usuario, cliente: Cliente
+) -> None:
+    dar_de_baja_cliente(db_session, propietario, cliente.id)
+
+    with pytest.raises(OperacionNoPermitida):
+        crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
+
+
+def test_crear_paciente_para_cliente_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        crear_paciente(db_session, propietario, 999_999, FIRULAIS)
+
+
+# --- Validaciones de edad ---
+
+
+def test_fecha_de_nacimiento_y_edad_declarada_juntas_lanzan_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        DatosPaciente(
+            nombre="Tom",
+            especie="Felino",
+            fecha_nacimiento=date(2020, 1, 1),
+            edad_declarada_anios=2,
+            edad_declarada_fecha=date(2025, 1, 1),
+        )
+
+
+def test_edad_declarada_sin_fecha_lanza_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        DatosPaciente(nombre="Tom", especie="Felino", edad_declarada_anios=2)
+
+
+def test_meses_declarados_sin_anios_lanza_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        DatosPaciente(
+            nombre="Tom",
+            especie="Felino",
+            edad_declarada_meses=6,
+            edad_declarada_fecha=date(2025, 1, 1),
+        )
+
+
+def test_meses_declarados_fuera_de_rango_lanza_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        DatosPaciente(
+            nombre="Tom",
+            especie="Felino",
+            edad_declarada_anios=1,
+            edad_declarada_meses=12,
+            edad_declarada_fecha=date(2025, 1, 1),
+        )
+
+
+@pytest.mark.parametrize("campo", ["fecha_nacimiento", "edad_declarada_fecha"])
+def test_fechas_futuras_lanzan_validation_error(campo: str) -> None:
+    manana = date.today() + timedelta(days=1)
+    datos = {"edad_declarada_anios": 1} if campo == "edad_declarada_fecha" else {}
+
+    with pytest.raises(ValidationError):
+        DatosPaciente(nombre="Tom", especie="Felino", **{campo: manana}, **datos)
+
+
+# --- Edición, baja, reactivación y fallecimiento ---
+
+
+def test_editar_paciente_reemplaza_datos(
+    db_session: Session, cliente: Cliente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.PACIENTES_EDITAR)
+    paciente = crear_paciente(
+        db_session,
+        empleado,
+        cliente.id,
+        DatosPaciente(
+            nombre="Tom",
+            especie="Felino",
+            edad_declarada_anios=2,
+            edad_declarada_fecha=date(2025, 1, 1),
+        ),
+    )
+
+    editado = editar_paciente(
+        db_session,
+        empleado,
+        paciente.id,
+        DatosPaciente(nombre="Tomás", especie="Felino", fecha_nacimiento=date(2022, 6, 1)),
+    )
+
+    assert editado.nombre == "Tomás"
+    assert editado.fecha_nacimiento == date(2022, 6, 1)
+    assert editado.edad_declarada_anios is None
+    assert editado.edad_declarada_fecha is None
+    assert editado.updated_by == empleado.id
+
+
+def test_editar_paciente_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, empleado: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(PermisoDenegado):
+        editar_paciente(db_session, empleado, paciente.id, FIRULAIS)
+
+
+def test_dar_de_baja_con_motivo_y_reactivar_paciente(
+    db_session: Session, paciente: Paciente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.PACIENTES_EDITAR)
+
+    dado_de_baja = dar_de_baja_paciente(db_session, empleado, paciente.id, " Lo regalaron ")
+    assert dado_de_baja.activo is False
+    assert dado_de_baja.motivo_baja == "Lo regalaron"
+    assert dado_de_baja.updated_by == empleado.id
+
+    reactivado = reactivar_paciente(db_session, empleado, paciente.id)
+    assert reactivado.activo is True
+    assert reactivado.motivo_baja is None
+
+
+def test_dar_de_baja_paciente_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, empleado: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(PermisoDenegado):
+        dar_de_baja_paciente(db_session, empleado, paciente.id)
+
+
+def test_marcar_fallecido_con_fecha_y_desmarcar(
+    db_session: Session, propietario: Usuario, cliente: Cliente, paciente: Paciente
+) -> None:
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 11, 30))
+
+    assert fallecido.fallecido is True
+    assert fallecido.fecha_fallecimiento == date(2026, 11, 30)
+    assert fallecido.activo is True
+    assert paciente in listar_pacientes(db_session, propietario, cliente.id)
+
+    corregido = marcar_fallecido(db_session, propietario, paciente.id, fallecido=False)
+
+    assert corregido.fallecido is False
+    assert corregido.fecha_fallecimiento is None
+
+
+def test_marcar_fallecido_sin_fecha_usa_la_de_hoy(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id)
+
+    assert fallecido.fecha_fallecimiento == date.today()
+
+
+def test_fecha_de_fallecimiento_futura_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(DatosInvalidos):
+        marcar_fallecido(
+            db_session, propietario, paciente.id, fecha=date.today() + timedelta(days=1)
+        )
+
+
+def test_fecha_de_fallecimiento_anterior_al_nacimiento_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(DatosInvalidos):
+        marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2019, 1, 1))
+
+
+def test_marcar_fallecido_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, empleado: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(PermisoDenegado):
+        marcar_fallecido(db_session, empleado, paciente.id)
+
+
+def test_la_edad_de_un_fallecido_no_sigue_avanzando(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2024, 3, 15))
+
+    assert calcular_edad(paciente, date(2030, 1, 1)) == Edad(4, 0)
+
+
+@pytest.mark.parametrize("operacion", ["editar", "baja", "reactivar", "fallecido", "obtener"])
+def test_operar_sobre_un_paciente_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario, operacion: str
+) -> None:
+    acciones = {
+        "editar": lambda: editar_paciente(db_session, propietario, 999_999, FIRULAIS),
+        "baja": lambda: dar_de_baja_paciente(db_session, propietario, 999_999),
+        "reactivar": lambda: reactivar_paciente(db_session, propietario, 999_999),
+        "fallecido": lambda: marcar_fallecido(db_session, propietario, 999_999),
+        "obtener": lambda: obtener_paciente(db_session, propietario, 999_999),
+    }
+
+    with pytest.raises(NoEncontrado):
+        acciones[operacion]()
+
+
+# --- Lectura ---
+
+
+def test_listar_pacientes_ordenados_y_puede_excluir_inactivos(
+    db_session: Session, propietario: Usuario, cliente: Cliente
+) -> None:
+    tom = crear_paciente(
+        db_session, propietario, cliente.id, DatosPaciente(nombre="Tom", especie="Felino")
+    )
+    ana = crear_paciente(
+        db_session, propietario, cliente.id, DatosPaciente(nombre="Ana", especie="Canino")
+    )
+    dar_de_baja_paciente(db_session, propietario, tom.id)
+
+    assert listar_pacientes(db_session, propietario, cliente.id) == [ana, tom]
+    assert listar_pacientes(db_session, propietario, cliente.id, incluir_inactivos=False) == [ana]
+
+
+def test_listar_pacientes_de_cliente_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        listar_pacientes(db_session, propietario, 999_999)
+
+
+def test_cualquier_usuario_activo_puede_leer_pacientes(
+    db_session: Session, empleado: Usuario, cliente: Cliente, paciente: Paciente
+) -> None:
+    assert obtener_paciente(db_session, empleado, paciente.id) is paciente
+    assert listar_pacientes(db_session, empleado, cliente.id) == [paciente]
+
+
+def test_la_edad_de_un_paciente_guardado_se_calcula(paciente: Paciente) -> None:
+    assert calcular_edad(paciente, date(2026, 12, 9)) == Edad(6, 8)

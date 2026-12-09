@@ -92,6 +92,7 @@ def upgrade() -> None:
         sa.Column("activo", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.Column("motivo_baja", sa.Text(), nullable=True),
         sa.Column("fallecido", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("fecha_fallecimiento", sa.Date(), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -109,6 +110,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "edad_declarada_meses IS NULL OR edad_declarada_meses BETWEEN 0 AND 11",
             name=op.f("ck_paciente_meses_validos"),
+        ),
+        sa.CheckConstraint(
+            "fallecido = (fecha_fallecimiento IS NOT NULL)",
+            name=op.f("ck_paciente_fallecimiento_con_fecha"),
         ),
         sa.CheckConstraint(
             "fecha_nacimiento IS NULL OR ("

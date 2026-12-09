@@ -54,7 +54,7 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
   - El DNI/CUIT es opcional, pero si se carga no puede repetirse.
 - `paciente`: cliente_id, nombre, especie (texto libre), raza (texto libre, opcional), color (opcional), sexo (macho, hembra o desconocido), castrado (opcional) y fecha_nacimiento (opcional).
   - Si no hay fecha de nacimiento: `edad_declarada_anios`, `edad_declarada_meses` y `edad_declarada_fecha`. La edad sigue avanzando sola desde que se cargó.
-  - Otros campos: activo, `motivo_baja` (opcional) y fallecido. Un animal fallecido sigue en la ficha, marcado.
+  - Otros campos: activo, `motivo_baja` (opcional), fallecido y `fecha_fallecimiento`. Un animal fallecido sigue en la ficha, marcado, y su edad se calcula hasta la fecha de fallecimiento (decisión del usuario, 2026-12-09).
   - La edad se calcula en el servicio: con la fecha de nacimiento si existe, y si no con la edad declarada más el tiempo transcurrido.
   - La especie y la raza son texto libre que carga el veterinario, no un catálogo (decisión del usuario, 2026-12-09). Más adelante, con datos cargados, se puede armar una lista de especies a partir de los valores existentes (por ejemplo, para sugerencias o reportes).
 - **Búsqueda:** sin distinguir mayúsculas ni acentos (extensión `unaccent` de PostgreSQL). En los teléfonos se comparan solo los dígitos.

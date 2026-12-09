@@ -18,6 +18,9 @@ cuelgan la sanidad, la historia clínica y los estudios (fases 4 a 6).
 - La búsqueda **no distingue mayúsculas ni acentos**. En los teléfonos se comparan solo los dígitos.
 - El DNI/CUIT es opcional, pero **no puede repetirse** si se carga.
 - Un animal **fallecido** sigue en la ficha, marcado.
+- Se guarda la **fecha de fallecimiento**, y la edad de un fallecido se calcula hasta esa fecha
+  (pedido durante la implementación). `marcar_fallecido` usa la fecha de hoy si no se indica otra.
+  Un CHECK mantiene `fallecido` y `fecha_fallecimiento` sincronizados.
 
 ## Enfoques considerados (búsqueda sin acentos)
 - **A. Normalizar en la consulta (elegido):** `unaccent(lower(campo)) LIKE unaccent(lower(:texto))`.

@@ -19,10 +19,14 @@ def calcular_edad(paciente: Paciente, hoy: date) -> Edad | None:
     Usa la fecha de nacimiento si existe. Si no, estima el nacimiento a partir
     de la edad declarada y la fecha en que se declaró, así la edad sigue
     avanzando sola. Sin ninguno de los dos datos devuelve ``None``.
+
+    La edad de un fallecido se calcula hasta la fecha de fallecimiento.
     """
     nacimiento = _fecha_de_nacimiento(paciente)
     if nacimiento is None:
         return None
+    if paciente.fallecido and paciente.fecha_fallecimiento is not None:
+        hoy = min(hoy, paciente.fecha_fallecimiento)
     total = (hoy.year - nacimiento.year) * 12 + (hoy.month - nacimiento.month)
     if hoy.day < nacimiento.day:
         total -= 1

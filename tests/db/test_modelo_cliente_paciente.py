@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from docvet.db.restricciones import restriccion_violada
 from docvet.models.cliente import UQ_DNI_CUIT, Cliente
-from docvet.models.paciente import CK_EDAD_UNICA, Paciente, Sexo
+from docvet.models.paciente import CK_EDAD_UNICA, CK_FALLECIMIENTO, Paciente, Sexo
 
 
 def _cliente(**datos: object) -> Cliente:
@@ -113,3 +113,27 @@ def test_el_paciente_nuevo_esta_activo_y_no_fallecido(db_session: Session) -> No
 
 def test_unaccent_esta_disponible(db_session: Session) -> None:
     assert db_session.scalar(text("SELECT unaccent('Pérez')")) == "Perez"
+
+
+@pytest.mark.parametrize(
+    ("fallecido", "fecha_fallecimiento"),
+    [(True, None), (False, date(2026, 1, 1))],
+)
+def test_fallecido_y_fecha_de_fallecimiento_van_juntos(
+    db_session: Session, fallecido: bool, fecha_fallecimiento: date | None
+) -> None:
+    cliente = _cliente()
+    cliente.pacientes.append(
+        Paciente(
+            nombre="Tom",
+            especie="Felino",
+            fallecido=fallecido,
+            fecha_fallecimiento=fecha_fallecimiento,
+        )
+    )
+    db_session.add(cliente)
+
+    with pytest.raises(IntegrityError) as error:
+        db_session.flush()
+
+    assert restriccion_violada(error.value) == CK_FALLECIMIENTO
