@@ -5,6 +5,7 @@ from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, pool
 
+import docvet.models  # noqa: F401  (registra las tablas en Base.metadata)
 from docvet.config import load_settings
 from docvet.db.base import Base
 
@@ -19,8 +20,6 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Importar los modelos registra sus tablas en Base.metadata (se agregan a
-# partir de la fase 2).
 target_metadata = Base.metadata
 
 
