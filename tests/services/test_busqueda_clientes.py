@@ -160,3 +160,22 @@ def test_telefono_con_espacios_sigue_buscando_por_todos_los_digitos(
     cliente = nuevo("María", "Pérez", telefono="351 555-1234")
 
     assert _ids(buscar_clientes(db_session, propietario, "555 12")) == [cliente.id]
+
+
+def test_busca_por_dni_cuit_ignorando_simbolos(
+    db_session: Session, propietario: Usuario, nuevo
+) -> None:
+    cliente = nuevo("María", "Pérez", dni_cuit="27-12345678-4")
+    nuevo("Juan", "Gómez", dni_cuit="20999888")
+
+    assert _ids(buscar_clientes(db_session, propietario, "27-12345678-4")) == [cliente.id]
+    assert _ids(buscar_clientes(db_session, propietario, "12.345.678")) == [cliente.id]
+    assert _ids(buscar_clientes(db_session, propietario, "perez 12345678")) == [cliente.id]
+
+
+def test_menos_de_tres_digitos_no_busca_por_dni(
+    db_session: Session, propietario: Usuario, nuevo
+) -> None:
+    nuevo("María", "Pérez", dni_cuit="27123456784")
+
+    assert buscar_clientes(db_session, propietario, "27") == []

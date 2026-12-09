@@ -49,7 +49,7 @@ cuelgan la sanidad, la historia clínica y los estudios (fases 4 a 6).
 - **Pacientes:** `crear_paciente`, `editar_paciente`, `dar_de_baja_paciente(motivo=None)`, `reactivar_paciente` y `marcar_fallecido` requieren `pacientes.editar`.
 - `buscar_clientes(texto, incluir_inactivos=False)` divide el texto en palabras: cada una tiene que coincidir en alguno de estos datos (así "maria perez" encuentra a María Pérez). Busca coincidencias parciales en:
   - apellido, nombre y nombre de algún animal del cliente;
-  - teléfono y teléfono alternativo, comparando solo dígitos y solo si el texto tiene al menos 3.
+  - teléfono, teléfono alternativo y DNI/CUIT, comparando solo dígitos y solo si el texto tiene al menos 3 (búsqueda por DNI/CUIT pedida por el usuario el 2026-12-09).
 
   Ordena por apellido y nombre, con un máximo de 50 resultados.
 - `listar_pacientes(cliente_id)`, `obtener_cliente` y `obtener_paciente`.
