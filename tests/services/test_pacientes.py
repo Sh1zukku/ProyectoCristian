@@ -316,3 +316,17 @@ def test_cualquier_usuario_activo_puede_leer_pacientes(
 
 def test_la_edad_de_un_paciente_guardado_se_calcula(paciente: Paciente) -> None:
     assert calcular_edad(paciente, date(2026, 12, 9)) == Edad(6, 8)
+
+
+def test_editar_nacimiento_posterior_al_fallecimiento_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2024, 3, 15))
+
+    with pytest.raises(DatosInvalidos):
+        editar_paciente(
+            db_session,
+            propietario,
+            paciente.id,
+            DatosPaciente(nombre="Firulais", especie="Canino", fecha_nacimiento=date(2025, 1, 1)),
+        )
