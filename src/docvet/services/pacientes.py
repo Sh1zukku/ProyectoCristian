@@ -41,9 +41,10 @@ def editar_paciente(
     """Reemplaza los datos del paciente. No cambia baja ni fallecimiento."""
     actor = _exigir_edicion(session, actor)
     paciente = _obtener(session, paciente_id)
-    _aplicar(paciente, datos)
+    # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     if paciente.fecha_fallecimiento is not None:
-        _validar_fecha_fallecimiento(paciente, paciente.fecha_fallecimiento)
+        _validar_fecha_fallecimiento(paciente.fecha_fallecimiento, datos.fecha_nacimiento)
+    _aplicar(paciente, datos)
     paciente.updated_by = actor.id
     session.flush()
     return paciente
@@ -87,7 +88,7 @@ def marcar_fallecido(
     paciente = _obtener(session, paciente_id)
     if fallecido:
         fecha = fecha or date.today()
-        _validar_fecha_fallecimiento(paciente, fecha)
+        _validar_fecha_fallecimiento(fecha, paciente.fecha_nacimiento)
         paciente.fecha_fallecimiento = fecha
     else:
         paciente.fecha_fallecimiento = None
@@ -121,11 +122,11 @@ def _aplicar(paciente: Paciente, datos: DatosPaciente) -> None:
         setattr(paciente, campo, valor)
 
 
-def _validar_fecha_fallecimiento(paciente: Paciente, fecha: date) -> None:
+def _validar_fecha_fallecimiento(fecha: date, fecha_nacimiento: date | None) -> None:
     if fecha > date.today():
         raise DatosInvalidos("La fecha de fallecimiento no puede ser posterior a hoy.")
     # Solo contra la fecha de nacimiento real: la estimada por edad declarada es aproximada.
-    if paciente.fecha_nacimiento is not None and fecha < paciente.fecha_nacimiento:
+    if fecha_nacimiento is not None and fecha < fecha_nacimiento:
         raise DatosInvalidos("La fecha de fallecimiento es anterior al nacimiento.")
 
 

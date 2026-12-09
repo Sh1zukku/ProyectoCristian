@@ -330,3 +330,24 @@ def test_editar_nacimiento_posterior_al_fallecimiento_lanza_datos_invalidos(
             paciente.id,
             DatosPaciente(nombre="Firulais", especie="Canino", fecha_nacimiento=date(2025, 1, 1)),
         )
+
+
+def test_una_edicion_rechazada_no_deja_cambios_pendientes(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2024, 3, 15))
+
+    with pytest.raises(DatosInvalidos):
+        editar_paciente(
+            db_session,
+            propietario,
+            paciente.id,
+            DatosPaciente(nombre="Otro", especie="Canino", fecha_nacimiento=date(2025, 1, 1)),
+        )
+    db_session.flush()
+    db_session.expire_all()
+
+    guardado = db_session.get(Paciente, paciente.id)
+    assert guardado is not None
+    assert guardado.nombre == "Firulais"
+    assert guardado.fecha_nacimiento == date(2020, 3, 15)

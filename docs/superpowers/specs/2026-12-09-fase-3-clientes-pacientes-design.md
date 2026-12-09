@@ -47,7 +47,7 @@ cuelgan la sanidad, la historia clínica y los estudios (fases 4 a 6).
 - **Lectura:** cualquier usuario activo.
 - **Clientes:** `crear_cliente`, `editar_cliente`, `dar_de_baja_cliente(motivo=None)` y `reactivar_cliente` requieren `clientes.editar`.
 - **Pacientes:** `crear_paciente`, `editar_paciente`, `dar_de_baja_paciente(motivo=None)`, `reactivar_paciente` y `marcar_fallecido` requieren `pacientes.editar`.
-- `buscar_clientes(texto, incluir_inactivos=False)` busca coincidencias parciales en:
+- `buscar_clientes(texto, incluir_inactivos=False)` divide el texto en palabras: cada una tiene que coincidir en alguno de estos datos (así "maria perez" encuentra a María Pérez). Busca coincidencias parciales en:
   - apellido, nombre y nombre de algún animal del cliente;
   - teléfono y teléfono alternativo, comparando solo dígitos y solo si el texto tiene al menos 3.
 

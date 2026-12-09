@@ -132,3 +132,31 @@ def test_cualquier_usuario_activo_puede_buscar(
     cliente = nuevo("María", "Pérez")
 
     assert _ids(buscar_clientes(db_session, empleado, "pérez")) == [cliente.id]
+
+
+def test_busca_por_nombre_y_apellido_juntos_en_cualquier_orden(
+    db_session: Session, propietario: Usuario, nuevo
+) -> None:
+    maria = nuevo("María", "Pérez")
+    nuevo("María", "Gómez")
+    nuevo("Juan", "Pérez")
+
+    assert _ids(buscar_clientes(db_session, propietario, "maria perez")) == [maria.id]
+    assert _ids(buscar_clientes(db_session, propietario, "Pérez  María")) == [maria.id]
+
+
+def test_busca_por_apellido_y_nombre_de_mascota(
+    db_session: Session, propietario: Usuario, nuevo
+) -> None:
+    duenio = nuevo("María", "Pérez", "Firulais")
+    nuevo("Juan", "Pérez", "Tom")
+
+    assert _ids(buscar_clientes(db_session, propietario, "perez firulais")) == [duenio.id]
+
+
+def test_telefono_con_espacios_sigue_buscando_por_todos_los_digitos(
+    db_session: Session, propietario: Usuario, nuevo
+) -> None:
+    cliente = nuevo("María", "Pérez", telefono="351 555-1234")
+
+    assert _ids(buscar_clientes(db_session, propietario, "555 12")) == [cliente.id]

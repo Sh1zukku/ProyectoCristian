@@ -6,7 +6,7 @@ Leer está permitido a cualquier usuario activo; el resto requiere
 
 import re
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -75,8 +75,9 @@ def buscar_clientes(
 ) -> list[Cliente]:
     """Busca por apellido, nombre, nombre de mascota o teléfono.
 
-    No distingue mayúsculas ni acentos. Los teléfonos se comparan solo por
-    dígitos, y solo si el texto tiene al menos 3. Con texto vacío devuelve
+    Cada palabra del texto tiene que coincidir con alguno de esos datos. No
+    distingue mayúsculas ni acentos. Los teléfonos se comparan solo por
+    dígitos, y solo si hay al menos 3. Con texto vacío devuelve
     los primeros clientes en orden alfabético.
     """
     exigir_lectura(actor_vigente(session, actor))
@@ -93,22 +94,35 @@ def buscar_clientes(
 
 
 def _coincide(texto: str) -> ColumnElement[bool]:
-    patron = func.unaccent(func.lower(f"%{_escapar_like(texto)}%"))
-    condiciones = [
+    """Cada palabra debe coincidir con el apellido, el nombre, el nombre de
+    alguna mascota o un teléfono (así "maria perez" encuentra a María Pérez).
+    Además, todos los dígitos del texto juntos se buscan en los teléfonos
+    (así "555 12" encuentra 351 555-1234)."""
+    por_palabra = and_(*(_coincide_palabra(palabra) for palabra in texto.split()))
+    return or_(por_palabra, *_coincide_telefono(texto))
+
+
+def _coincide_palabra(palabra: str) -> ColumnElement[bool]:
+    patron = func.unaccent(func.lower(f"%{_escapar_like(palabra)}%"))
+    return or_(
         _normalizado(Cliente.apellido).like(patron, escape="\\"),
         _normalizado(Cliente.nombre).like(patron, escape="\\"),
         exists().where(
             Paciente.cliente_id == Cliente.id,
             _normalizado(Paciente.nombre).like(patron, escape="\\"),
         ),
-    ]
+        *_coincide_telefono(palabra),
+    )
+
+
+def _coincide_telefono(texto: str) -> list[ColumnElement[bool]]:
     digitos = re.sub(r"\D", "", texto)
-    if len(digitos) >= 3:
-        condiciones += [
-            func.regexp_replace(columna, r"\D", "", "g").like(f"%{digitos}%")
-            for columna in (Cliente.telefono, Cliente.telefono_alternativo)
-        ]
-    return or_(*condiciones)
+    if len(digitos) < 3:
+        return []
+    return [
+        func.regexp_replace(columna, r"\D", "", "g").like(f"%{digitos}%")
+        for columna in (Cliente.telefono, Cliente.telefono_alternativo)
+    ]
 
 
 def _normalizado(columna: ColumnElement[str]) -> ColumnElement[str]:
