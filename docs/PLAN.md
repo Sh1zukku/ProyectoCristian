@@ -125,7 +125,12 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - El login debe tener la opción "Olvidé mi contraseña".
      - Debe haber una pantalla "Mi cuenta" para cambiar la contraseña y regenerar la clave.
      - Cada vez que un servicio devuelva una clave de recuperación nueva, hay que mostrarla.
-3. **Clientes y pacientes:** modelos, servicios CRUD con permisos, búsqueda y cálculo de edad. Tests incluidos.
+3. ✅ **Clientes y pacientes** (completado 2026-12-09): modelos, servicios CRUD con permisos, búsqueda y cálculo de edad. Tests incluidos.
+   - Diseño en `docs/superpowers/specs/2026-12-09-fase-3-clientes-pacientes-design.md` y plan en `docs/superpowers/plans/2026-12-09-fase-3-clientes-pacientes.md`.
+   - Servicios: `services/clientes.py` (incluye `buscar_clientes`) y `services/pacientes.py`. La edad se calcula con `calcular_edad(paciente, hoy)` (`services/edad.py`).
+   - `TextoOpcional` (en `esquemas.py`) recorta los textos y convierte los vacíos en `None`. Usarlo en los DTOs de las fases siguientes.
+   - La búsqueda usa la extensión `unaccent`, que crea la migración. En un servidor PostgreSQL ≥ 13, el dueño de la base la puede crear sin ser superusuario.
+   - Las fases 4 a 6 deben verificar que el paciente exista con `obtener_paciente`, que lanza `NoEncontrado`. Lo más razonable es que además rechacen la carga de registros nuevos en animales fallecidos o dados de baja, pero eso se decide en cada fase.
 4. **Historial sanitario:** vacunas, antirrábica y desparasitaciones, con sus validaciones y tests.
 5. **Historia clínica:** consulta, examen por sistemas precargado, baja lógica y tests.
 6. **Estudios y adjuntos:** subida, descarga, límite de tamaño, hash y carga diferida. Tests incluidos.
