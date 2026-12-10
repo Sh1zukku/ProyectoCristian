@@ -2,6 +2,7 @@
 
 import re
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Any, Self
 
 from pydantic import (
@@ -17,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from docvet.models.clinica import EstadoSistema, SistemaCorporal
 from docvet.models.paciente import Sexo
 from docvet.models.sanidad import TipoDesparasitacion
 
@@ -209,3 +211,87 @@ class DatosDesparasitacion(BaseModel):
     def _validar_fechas(self) -> Self:
         _validar_fechas_sanitarias(self.fecha_administracion, self.fecha_proximo_tratamiento)
         return self
+
+
+# --- Historia clínica ---
+
+_LARGO_TEXTO_CLINICO = 10_000
+
+TextoLargo = _texto_opcional_hasta(_LARGO_TEXTO_CLINICO)
+TextoLargoObligatorio = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=_LARGO_TEXTO_CLINICO)
+]
+
+# Rangos amplios: frenan errores de tipeo sin rechazar casos clínicos extremos.
+PesoKg = Annotated[Decimal, Field(gt=0, le=1500, decimal_places=3)]
+TemperaturaC = Annotated[Decimal, Field(ge=25, le=45, decimal_places=1)]
+FrecuenciaCardiaca = Annotated[int, Field(ge=1, le=400)]
+FrecuenciaRespiratoria = Annotated[int, Field(ge=1, le=200)]
+TllcSeg = Annotated[Decimal, Field(ge=0, le=10, decimal_places=1)]
+
+
+class DatosSistema(BaseModel):
+    """Estado de un sistema en el examen. Un sistema anormal exige hallazgos."""
+
+    model_config = ConfigDict(frozen=True)
+
+    estado: EstadoSistema
+    hallazgos: TextoLargo = None
+
+    @model_validator(mode="after")
+    def _validar_hallazgos(self) -> Self:
+        if self.estado == EstadoSistema.ANORMAL and self.hallazgos is None:
+            raise ValueError("Indicá los hallazgos del sistema anormal.")
+        return self
+
+
+_NO_EVALUADO = DatosSistema(estado=EstadoSistema.NO_EVALUADO)
+
+
+class DatosConsulta(BaseModel):
+    """Datos de una consulta, para el alta y para la edición (reemplaza todos,
+    también los sistemas: los que no se indican quedan como no evaluados)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    fecha_consulta: date
+    veterinario_id: int
+
+    # Anamnesis
+    motivo_consulta: TextoLargoObligatorio
+    historia: TextoLargo = None
+    relato_propietario: TextoLargo = None
+
+    # Examen físico
+    peso_kg: PesoKg | None = None
+    temperatura_c: TemperaturaC | None = None
+    frecuencia_cardiaca: FrecuenciaCardiaca | None = None
+    frecuencia_respiratoria: FrecuenciaRespiratoria | None = None
+    tllc_seg: TllcSeg | None = None
+    mucosas: Texto120 = None
+
+    # Evaluación
+    diagnosticos_diferenciales: TextoLargo = None
+    diagnostico_provisorio: TextoLargo = None
+    diagnostico_final: TextoLargo = None
+
+    # Plan
+    plan_diagnostico: TextoLargo = None
+    plan_terapeutico: TextoLargo = None
+    pronostico: TextoLargo = None
+    indicaciones_propietario: TextoLargo = None
+    fecha_control: date | None = None
+
+    sistemas: dict[SistemaCorporal, DatosSistema] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _validar_fechas(self) -> Self:
+        if self.fecha_consulta > date.today():
+            raise ValueError("La fecha de la consulta no puede ser posterior a hoy.")
+        if self.fecha_control is not None and self.fecha_control <= self.fecha_consulta:
+            raise ValueError("La fecha de control tiene que ser posterior a la de la consulta.")
+        return self
+
+    def sistemas_completos(self) -> dict[SistemaCorporal, DatosSistema]:
+        """Los 12 sistemas, en orden; los no indicados, como no evaluados."""
+        return {sistema: self.sistemas.get(sistema, _NO_EVALUADO) for sistema in SistemaCorporal}
