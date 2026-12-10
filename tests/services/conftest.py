@@ -1,14 +1,17 @@
 from collections.abc import Callable
+from datetime import date
 
 import pytest
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
 from docvet.models.cliente import Cliente
+from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
 from docvet.services.clientes import crear_cliente
-from docvet.services.esquemas import DatosCliente, NuevoUsuario
+from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
+from docvet.services.pacientes import crear_paciente
 from docvet.services.usuarios import asignar_permisos, crear_usuario
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
@@ -53,3 +56,18 @@ def con_permisos(
 @pytest.fixture
 def cliente(db_session: Session, propietario: Usuario) -> Cliente:
     return crear_cliente(db_session, propietario, DATOS_CLIENTE)
+
+
+FIRULAIS = DatosPaciente(
+    nombre="Firulais",
+    especie="Canino",
+    raza="Caniche",
+    sexo=Sexo.MACHO,
+    castrado=True,
+    fecha_nacimiento=date(2020, 3, 15),
+)
+
+
+@pytest.fixture
+def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
+    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)

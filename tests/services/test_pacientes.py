@@ -9,10 +9,16 @@ from docvet.auth.permisos import Permiso
 from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente, Sexo
+from docvet.models.sanidad import TipoDesparasitacion
 from docvet.models.usuario import Usuario
 from docvet.services.clientes import dar_de_baja_cliente
 from docvet.services.edad import Edad, calcular_edad
-from docvet.services.esquemas import DatosPaciente
+from docvet.services.esquemas import (
+    DatosAntirrabica,
+    DatosDesparasitacion,
+    DatosPaciente,
+    DatosVacuna,
+)
 from docvet.services.pacientes import (
     crear_paciente,
     dar_de_baja_paciente,
@@ -22,23 +28,15 @@ from docvet.services.pacientes import (
     obtener_paciente,
     reactivar_paciente,
 )
+from docvet.services.sanidad import (
+    anular_vacuna,
+    registrar_antirrabica,
+    registrar_desparasitacion,
+    registrar_vacuna,
+)
+from tests.services.conftest import FIRULAIS
 
 ConPermisos = Callable[..., Usuario]
-
-FIRULAIS = DatosPaciente(
-    nombre="Firulais",
-    especie="Canino",
-    raza="Caniche",
-    sexo=Sexo.MACHO,
-    castrado=True,
-    fecha_nacimiento=date(2020, 3, 15),
-)
-
-
-@pytest.fixture
-def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
-    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
-
 
 # --- Alta ---
 
@@ -351,3 +349,116 @@ def test_una_edicion_rechazada_no_deja_cambios_pendientes(
     assert guardado is not None
     assert guardado.nombre == "Firulais"
     assert guardado.fecha_nacimiento == date(2020, 3, 15)
+
+
+# --- Coherencia con los registros médicos ---
+
+
+def _vacunar(session: Session, actor: Usuario, paciente: Paciente, fecha: date):
+    datos = DatosVacuna(nombre_comercial="Nobivac", fecha_aplicacion=fecha)
+    return registrar_vacuna(session, actor, paciente.id, datos)
+
+
+def test_marcar_fallecido_antes_de_un_registro_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _vacunar(db_session, propietario, paciente, date(2026, 12, 5))
+
+    with pytest.raises(OperacionNoPermitida, match="posteriores a la fecha de fallecimiento"):
+        marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+    assert paciente.fallecido is False
+    assert paciente.fecha_fallecimiento is None
+
+
+def test_marcar_fallecido_el_mismo_dia_del_ultimo_registro_se_permite(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _vacunar(db_session, propietario, paciente, date(2026, 12, 5))
+
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 5))
+
+    assert fallecido.fecha_fallecimiento == date(2026, 12, 5)
+
+
+def test_un_registro_anulado_no_impide_marcar_fallecido(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    vacuna = _vacunar(db_session, propietario, paciente, date(2026, 12, 5))
+    anular_vacuna(db_session, propietario, vacuna.id, "Cargada por error")
+
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+    assert fallecido.fallecido is True
+
+
+def test_desmarcar_fallecido_nunca_se_rechaza_por_registros(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _vacunar(db_session, propietario, paciente, date(2026, 12, 5))
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 5))
+
+    corregido = marcar_fallecido(db_session, propietario, paciente.id, fallecido=False)
+
+    assert corregido.fallecido is False
+
+
+@pytest.mark.parametrize(
+    "registrar",
+    [
+        lambda s, a, p: registrar_antirrabica(
+            s,
+            a,
+            p.id,
+            DatosAntirrabica(
+                marca_comercial="Rabisin",
+                principio_activo="Virus inactivado",
+                fecha_administracion=date(2026, 12, 5),
+                dosis="1 ml",
+            ),
+        ),
+        lambda s, a, p: registrar_desparasitacion(
+            s,
+            a,
+            p.id,
+            DatosDesparasitacion(
+                tipo=TipoDesparasitacion.EXTERNA,
+                marca_comercial="Bravecto",
+                principio_activo="Fluralaner",
+                fecha_administracion=date(2026, 12, 5),
+                dosis="1 comprimido",
+            ),
+        ),
+    ],
+    ids=["antirrabica", "desparasitacion"],
+)
+def test_cada_tipo_de_registro_cuenta_para_el_fallecimiento(
+    db_session: Session, propietario: Usuario, paciente: Paciente, registrar
+) -> None:
+    registrar(db_session, propietario, paciente)
+
+    with pytest.raises(OperacionNoPermitida):
+        marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+
+def test_nacimiento_posterior_a_un_registro_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _vacunar(db_session, propietario, paciente, date(2021, 1, 1))
+    datos = FIRULAIS.model_copy(update={"fecha_nacimiento": date(2021, 1, 2)})
+
+    with pytest.raises(DatosInvalidos, match="anteriores a la fecha de nacimiento"):
+        editar_paciente(db_session, propietario, paciente.id, datos)
+
+    assert paciente.fecha_nacimiento == date(2020, 3, 15)
+
+
+def test_nacimiento_el_mismo_dia_del_primer_registro_se_permite(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _vacunar(db_session, propietario, paciente, date(2021, 1, 1))
+    datos = FIRULAIS.model_copy(update={"fecha_nacimiento": date(2021, 1, 1)})
+
+    editado = editar_paciente(db_session, propietario, paciente.id, datos)
+
+    assert editado.fecha_nacimiento == date(2021, 1, 1)

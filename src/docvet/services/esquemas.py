@@ -18,6 +18,7 @@ from pydantic import (
 )
 
 from docvet.models.paciente import Sexo
+from docvet.models.sanidad import TipoDesparasitacion
 
 Username = Annotated[str, Field(pattern=r"^[a-z0-9._-]{3,50}$")]
 Nombre = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -142,4 +143,69 @@ class DatosPaciente(BaseModel):
         for fecha in (self.fecha_nacimiento, self.edad_declarada_fecha):
             if fecha is not None and fecha > hoy:
                 raise ValueError("Las fechas no pueden ser posteriores a hoy.")
+        return self
+
+
+Texto120Obligatorio = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
+Dosis = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+def _validar_fechas_sanitarias(aplicacion: date, proxima: date | None) -> None:
+    if aplicacion > date.today():
+        raise ValueError("La fecha de aplicación no puede ser posterior a hoy.")
+    if proxima is not None and proxima <= aplicacion:
+        raise ValueError("La próxima fecha tiene que ser posterior a la de aplicación.")
+
+
+class DatosVacuna(BaseModel):
+    """Datos de una vacuna, para el alta y para la edición (reemplaza todos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    nombre_comercial: Texto120Obligatorio
+    laboratorio: Texto120 = None
+    numero_lote: Texto120 = None
+    fecha_aplicacion: date
+    fecha_proxima_dosis: date | None = None
+
+    @model_validator(mode="after")
+    def _validar_fechas(self) -> Self:
+        _validar_fechas_sanitarias(self.fecha_aplicacion, self.fecha_proxima_dosis)
+        return self
+
+
+class DatosAntirrabica(BaseModel):
+    """Datos de una antirrábica, para el alta y para la edición (reemplaza todos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    marca_comercial: Texto120Obligatorio
+    principio_activo: Texto120Obligatorio
+    fecha_administracion: date
+    dosis: Dosis
+    fecha_proximo_refuerzo: date | None = None
+
+    @model_validator(mode="after")
+    def _validar_fechas(self) -> Self:
+        _validar_fechas_sanitarias(self.fecha_administracion, self.fecha_proximo_refuerzo)
+        return self
+
+
+class DatosDesparasitacion(BaseModel):
+    """Datos de una desparasitación, para el alta y para la edición (reemplaza todos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tipo: TipoDesparasitacion
+    marca_comercial: Texto120Obligatorio
+    principio_activo: Texto120Obligatorio
+    fecha_administracion: date
+    dosis: Dosis
+    fecha_proximo_tratamiento: date | None = None
+
+    @model_validator(mode="after")
+    def _validar_fechas(self) -> Self:
+        _validar_fechas_sanitarias(self.fecha_administracion, self.fecha_proximo_tratamiento)
         return self
