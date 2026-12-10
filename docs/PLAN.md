@@ -131,7 +131,19 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
    - `TextoOpcional` (en `esquemas.py`) recorta los textos y convierte los vacíos en `None`. Usarlo en los DTOs de las fases siguientes.
    - La búsqueda usa la extensión `unaccent`, que crea la migración. En un servidor PostgreSQL ≥ 13, el dueño de la base la puede crear sin ser superusuario.
    - Las fases 4 a 6 deben verificar que el paciente exista con `obtener_paciente`, que lanza `NoEncontrado`. Lo más razonable es que además rechacen la carga de registros nuevos en animales fallecidos o dados de baja, pero eso se decide en cada fase.
-4. **Historial sanitario:** vacunas, antirrábica y desparasitaciones, con sus validaciones y tests.
+4. ✅ **Historial sanitario** (completado 2026-12-10): vacunas, antirrábica y desparasitaciones, con sus validaciones y tests.
+   - Diseño en `docs/superpowers/specs/2026-12-10-fase-4-historial-sanitario-design.md` y plan en `docs/superpowers/plans/2026-12-10-fase-4-historial-sanitario.md`.
+   - Modelos en `models/sanidad.py`. Servicios en `services/sanidad.py`, con cinco funciones por tipo: `registrar_*`, `editar_*`, `anular_*`, `obtener_*` y `listar_*`.
+   - **Anulación** (para las fases 5 y 6):
+     - Los registros médicos usan `AnuladoMixin` y agregan `check_anulacion()` a su `__table_args__` (`db/mixins.py`).
+     - Anular requiere `registros.anular` y un motivo. No se deshace, y un registro anulado no se edita.
+     - `listar_*` oculta los anulados salvo `incluir_anulados=True`, y `obtener_*` los devuelve.
+   - **Reglas de fechas** (decisiones del usuario, 2026-12-10). Aplican a todos los registros médicos:
+     - No se cargan registros en pacientes dados de baja.
+     - La fecha del registro va desde el nacimiento real, si está cargado, hasta el fallecimiento inclusive.
+     - `marcar_fallecido` rechaza una fecha anterior a un registro no anulado. `editar_paciente` rechaza una fecha de nacimiento posterior a uno.
+     - Las fases 5 y 6 tienen que agregar su tabla a `_REGISTROS` en `services/registros_medicos.py`.
+   - **Para la fase 7:** la pestaña Sanidad lleva una casilla "Mostrar anulados".
 5. **Historia clínica:** consulta, examen por sistemas precargado, baja lógica y tests.
 6. **Estudios y adjuntos:** subida, descarga, límite de tamaño, hash y carga diferida. Tests incluidos.
 7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
