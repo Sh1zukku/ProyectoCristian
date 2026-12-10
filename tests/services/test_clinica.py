@@ -1,0 +1,222 @@
+"""Servicio de historia clínica: consultas con su examen por sistemas."""
+
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy.orm import Session
+
+from docvet.auth.permisos import Permiso
+from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
+from docvet.models.clinica import Consulta, EstadoSistema, SistemaCorporal
+from docvet.models.paciente import Paciente
+from docvet.models.usuario import Usuario
+from docvet.services.clinica import listar_consultas, obtener_consulta, registrar_consulta
+from docvet.services.esquemas import DatosConsulta, DatosSistema, NuevoUsuario
+from docvet.services.pacientes import dar_de_baja_paciente, marcar_fallecido
+from docvet.services.registros_medicos import marcar_anulado
+from docvet.services.usuarios import crear_usuario, dar_de_baja, definir_veterinario
+
+ConPermisos = Callable[..., Usuario]
+
+FECHA = date(2026, 12, 5)
+OTITIS = DatosSistema(estado=EstadoSistema.ANORMAL, hallazgos="Otitis externa")
+
+
+def _datos(veterinario: Usuario, **cambios: object) -> DatosConsulta:
+    datos = {
+        "fecha_consulta": FECHA,
+        "veterinario_id": veterinario.id,
+        "motivo_consulta": "Se rasca las orejas",
+        "peso_kg": Decimal("12.5"),
+        "sistemas": {SistemaCorporal.OIDOS: OTITIS},
+    }
+    return DatosConsulta(**{**datos, **cambios})
+
+
+def _veterinario(
+    db_session: Session, propietario: Usuario, username: str = "vet2", *, activo: bool = True
+) -> Usuario:
+    usuario = crear_usuario(
+        db_session,
+        propietario,
+        NuevoUsuario(username=username, nombre="Dr. Otro", clave="clave-1234"),
+    )
+    definir_veterinario(db_session, propietario, usuario.id, es_veterinario=True)
+    if not activo:
+        dar_de_baja(db_session, propietario, usuario.id)
+    return usuario
+
+
+@pytest.fixture
+def consulta(db_session: Session, propietario: Usuario, paciente: Paciente) -> Consulta:
+    return registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+
+
+# --- Alta ---
+
+
+def test_registrar_consulta_con_permiso_guarda_datos_auditoria_y_12_sistemas(
+    db_session: Session, propietario: Usuario, paciente: Paciente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.CLINICA_EDITAR)
+
+    consulta = registrar_consulta(db_session, empleado, paciente.id, _datos(propietario))
+
+    assert consulta.id is not None
+    assert consulta.paciente_id == paciente.id
+    assert consulta.veterinario_id == propietario.id
+    assert consulta.created_by == consulta.updated_by == empleado.id
+    assert consulta.motivo_consulta == "Se rasca las orejas"
+    assert consulta.peso_kg == Decimal("12.5")
+    assert consulta.version == 1
+    assert consulta.anulado is False
+    estados = {fila.sistema: (fila.estado, fila.hallazgos) for fila in consulta.sistemas}
+    assert len(estados) == 12
+    assert estados.pop(SistemaCorporal.OIDOS) == (EstadoSistema.ANORMAL, "Otitis externa")
+    assert set(estados.values()) == {(EstadoSistema.NO_EVALUADO, None)}
+
+
+def test_registrar_consulta_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, propietario: Usuario, paciente: Paciente, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.SANIDAD_EDITAR)
+
+    with pytest.raises(PermisoDenegado):
+        registrar_consulta(db_session, empleado, paciente.id, _datos(propietario))
+
+
+def test_registrar_consulta_paciente_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        registrar_consulta(db_session, propietario, 999_999, _datos(propietario))
+
+
+def test_registrar_consulta_paciente_dado_de_baja_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    dar_de_baja_paciente(db_session, propietario, paciente.id)
+
+    with pytest.raises(OperacionNoPermitida):
+        registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+
+
+def test_registrar_consulta_antes_del_nacimiento_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    datos = _datos(propietario, fecha_consulta=date(2020, 3, 14))
+
+    with pytest.raises(
+        DatosInvalidos, match="La fecha de la consulta es anterior al nacimiento del paciente"
+    ):
+        registrar_consulta(db_session, propietario, paciente.id, datos)
+
+
+def test_registrar_consulta_despues_del_fallecimiento_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 4))
+
+    with pytest.raises(DatosInvalidos, match="posterior al fallecimiento"):
+        registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+
+
+def test_registrar_consulta_el_dia_del_fallecimiento_es_valido(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    marcar_fallecido(db_session, propietario, paciente.id, fecha=FECHA)
+
+    consulta = registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+
+    assert consulta.fecha_consulta == FECHA
+
+
+def test_registrar_consulta_con_veterinario_que_no_es_veterinario_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, empleado: Usuario, paciente: Paciente
+) -> None:
+    with pytest.raises(DatosInvalidos, match="veterinario"):
+        registrar_consulta(db_session, propietario, paciente.id, _datos(empleado))
+
+
+def test_registrar_consulta_con_veterinario_inactivo_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    inactivo = _veterinario(db_session, propietario, activo=False)
+
+    with pytest.raises(DatosInvalidos, match="veterinario"):
+        registrar_consulta(db_session, propietario, paciente.id, _datos(inactivo))
+
+
+def test_registrar_consulta_con_veterinario_inexistente_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    datos = _datos(propietario, veterinario_id=999_999)
+
+    with pytest.raises(DatosInvalidos, match="veterinario"):
+        registrar_consulta(db_session, propietario, paciente.id, datos)
+
+
+def test_registrar_consulta_con_otro_veterinario_activo(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    otro = _veterinario(db_session, propietario)
+
+    consulta = registrar_consulta(db_session, propietario, paciente.id, _datos(otro))
+
+    assert consulta.veterinario.nombre == "Dr. Otro"
+
+
+# --- Lectura ---
+
+
+def test_obtener_consulta_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        obtener_consulta(db_session, propietario, 999_999)
+
+
+def test_obtener_consulta_devuelve_sistemas_en_orden(
+    db_session: Session, empleado: Usuario, consulta: Consulta
+) -> None:
+    db_session.expire_all()
+
+    leida = obtener_consulta(db_session, empleado, consulta.id)
+
+    assert [fila.sistema for fila in leida.sistemas_en_orden] == list(SistemaCorporal)
+
+
+def test_listar_consultas_ordena_por_fecha_e_id_descendente_y_oculta_anuladas(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    vieja = registrar_consulta(
+        db_session, propietario, paciente.id, _datos(propietario, fecha_consulta=date(2026, 1, 2))
+    )
+    primera = registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+    segunda = registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+    anulada = registrar_consulta(db_session, propietario, paciente.id, _datos(propietario))
+    marcar_anulado(anulada, propietario, "Paciente equivocado")
+    db_session.flush()
+
+    listadas = listar_consultas(db_session, propietario, paciente.id)
+    todas = listar_consultas(db_session, propietario, paciente.id, incluir_anulados=True)
+
+    assert [c.id for c in listadas] == [segunda.id, primera.id, vieja.id]
+    assert [c.id for c in todas] == [anulada.id, segunda.id, primera.id, vieja.id]
+
+
+def test_listar_consultas_paciente_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        listar_consultas(db_session, propietario, 999_999)
+
+
+def test_listar_consultas_funciona_con_paciente_dado_de_baja(
+    db_session: Session, propietario: Usuario, empleado: Usuario, consulta: Consulta
+) -> None:
+    dar_de_baja_paciente(db_session, propietario, consulta.paciente_id)
+
+    assert listar_consultas(db_session, empleado, consulta.paciente_id) == [consulta]
