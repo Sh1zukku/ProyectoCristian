@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from docvet.db.mixins import AnuladoMixin
 from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida
+from docvet.models.clinica import Consulta
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Antirrabica, Desparasitacion, Vacuna
 from docvet.models.usuario import Usuario
@@ -26,6 +27,7 @@ _REGISTROS = [
     (Vacuna, Vacuna.fecha_aplicacion),
     (Antirrabica, Antirrabica.fecha_administracion),
     (Desparasitacion, Desparasitacion.fecha_administracion),
+    (Consulta, Consulta.fecha_consulta),
 ]
 
 
