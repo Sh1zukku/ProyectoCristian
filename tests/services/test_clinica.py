@@ -442,3 +442,17 @@ def test_obtener_consulta_anulada_la_devuelve(
     anular_consulta(db_session, propietario, consulta.id, "Error de carga")
 
     assert obtener_consulta(db_session, empleado, consulta.id).anulado is True
+
+
+def test_editar_consulta_conserva_veterinario_desmarcado_si_no_cambia(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    otro = _veterinario(db_session, propietario)
+    consulta = registrar_consulta(db_session, propietario, paciente.id, _datos(otro))
+    definir_veterinario(db_session, propietario, otro.id, es_veterinario=False)
+
+    editada = editar_consulta(
+        db_session, propietario, consulta.id, _datos(otro), version_esperada=1
+    )
+
+    assert editada.veterinario_id == otro.id

@@ -107,3 +107,27 @@ def test_listar_veterinarios_ordena_propietario_primero_y_excluye_inactivos_y_no
     nombres = [usuario.nombre for usuario in listar_veterinarios(db_session, empleado)]
 
     assert nombres == [propietario.nombre, "Ana", "Zoe"]
+
+
+def test_desmarcar_veterinario_sin_indicar_matricula_la_conserva(
+    db_session: Session, propietario: Usuario, empleado: Usuario
+) -> None:
+    # Las consultas viejas muestran la matrícula actual: no debe perderse al desmarcar.
+    definir_veterinario(db_session, propietario, empleado.id, es_veterinario=True, matricula="MP 1")
+
+    usuario = definir_veterinario(db_session, propietario, empleado.id, es_veterinario=False)
+
+    assert usuario.es_veterinario is False
+    assert usuario.matricula == "MP 1"
+
+
+def test_definir_veterinario_con_matricula_vacia_borra_la_anterior(
+    db_session: Session, propietario: Usuario, empleado: Usuario
+) -> None:
+    definir_veterinario(db_session, propietario, empleado.id, es_veterinario=True, matricula="MP 1")
+
+    usuario = definir_veterinario(
+        db_session, propietario, empleado.id, es_veterinario=True, matricula=""
+    )
+
+    assert usuario.matricula is None

@@ -106,17 +106,21 @@ def definir_veterinario(
     es_veterinario: bool,
     matricula: str | None = None,
 ) -> Usuario:
-    """Marca o desmarca al usuario como veterinario y guarda su matrícula.
+    """Marca o desmarca al usuario como veterinario.
 
-    Las consultas ya cargadas conservan a su veterinario aunque se lo desmarque.
+    - ``matricula=None`` (por defecto) conserva la matrícula actual; un texto vacío
+      la borra. Así, desmarcar a un veterinario no le quita la matrícula a sus
+      consultas viejas, que muestran la matrícula actual del usuario.
+    - Las consultas ya cargadas conservan a su veterinario aunque se lo desmarque.
     """
     actor = _exigir_propietario(session, actor)
-    matricula = (matricula or "").strip() or None
-    if matricula is not None and len(matricula) > _LARGO_MATRICULA:
+    nueva = matricula.strip() or None if matricula is not None else None
+    if nueva is not None and len(nueva) > _LARGO_MATRICULA:
         raise DatosInvalidos(f"La matrícula tiene como máximo {_LARGO_MATRICULA} caracteres.")
     usuario = _obtener(session, usuario_id)
     usuario.es_veterinario = es_veterinario
-    usuario.matricula = matricula
+    if matricula is not None:
+        usuario.matricula = nueva
     usuario.updated_by = actor.id
     session.flush()
     return usuario
