@@ -41,7 +41,7 @@ def editar_paciente(
 ) -> Paciente:
     """Reemplaza los datos del paciente. No cambia baja ni fallecimiento."""
     actor = _exigir_edicion(session, actor)
-    paciente = _obtener(session, paciente_id)
+    paciente = _obtener(session, paciente_id, bloquear=True)
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     if paciente.fecha_fallecimiento is not None:
         _validar_fecha_fallecimiento(paciente.fecha_fallecimiento, datos.fecha_nacimiento)
@@ -90,7 +90,7 @@ def marcar_fallecido(
     El paciente sigue en la ficha: no se da de baja.
     """
     actor = _exigir_edicion(session, actor)
-    paciente = _obtener(session, paciente_id)
+    paciente = _obtener(session, paciente_id, bloquear=True)
     if fallecido:
         fecha = fecha or date.today()
         _validar_fecha_fallecimiento(fecha, paciente.fecha_nacimiento)
@@ -147,8 +147,10 @@ def _exigir_edicion(session: Session, actor: Usuario) -> Usuario:
     return vigente
 
 
-def _obtener(session: Session, paciente_id: int) -> Paciente:
-    paciente = session.get(Paciente, paciente_id)
+def _obtener(session: Session, paciente_id: int, *, bloquear: bool = False) -> Paciente:
+    """Con ``bloquear``, toma la fila del paciente hasta el fin de la transacción,
+    para validar contra sus registros médicos sin cruzarse con otro puesto."""
+    paciente = session.get(Paciente, paciente_id, with_for_update=bloquear)
     if paciente is None:
         raise NoEncontrado(f"No existe el paciente {paciente_id}.")
     return paciente

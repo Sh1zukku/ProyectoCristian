@@ -201,7 +201,9 @@ def _exigir(session: Session, actor: Usuario, permiso: Permiso) -> Usuario:
 
 
 def _paciente_para_cargar(session: Session, paciente_id: int) -> Paciente:
-    paciente = session.get(Paciente, paciente_id)
+    # Bloquea la fila del paciente hasta el fin de la transacción: así, con varios
+    # puestos, no se cruza con un fallecimiento o una fecha de nacimiento en curso.
+    paciente = session.get(Paciente, paciente_id, with_for_update=True)
     if paciente is None:
         raise NoEncontrado(f"No existe el paciente {paciente_id}.")
     if not paciente.activo:
