@@ -22,23 +22,9 @@ from docvet.services.pacientes import (
     obtener_paciente,
     reactivar_paciente,
 )
+from tests.services.conftest import FIRULAIS
 
 ConPermisos = Callable[..., Usuario]
-
-FIRULAIS = DatosPaciente(
-    nombre="Firulais",
-    especie="Canino",
-    raza="Caniche",
-    sexo=Sexo.MACHO,
-    castrado=True,
-    fecha_nacimiento=date(2020, 3, 15),
-)
-
-
-@pytest.fixture
-def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
-    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
-
 
 # --- Alta ---
 
