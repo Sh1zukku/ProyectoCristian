@@ -21,10 +21,9 @@ from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Antirrabica, Desparasitacion, Vacuna
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
-from docvet.services.esquemas import DatosVacuna
+from docvet.services.esquemas import DatosAntirrabica, DatosDesparasitacion, DatosVacuna
 
 type RegistroSanitario = Vacuna | Antirrabica | Desparasitacion
-type ModeloSanitario = type[Vacuna] | type[Antirrabica] | type[Desparasitacion]
 
 # Campo con la fecha de aplicación de cada tipo de registro.
 _CAMPO_FECHA: dict[type, str] = {
@@ -67,6 +66,72 @@ def listar_vacunas(
     session: Session, actor: Usuario, paciente_id: int, *, incluir_anulados: bool = False
 ) -> list[Vacuna]:
     return _listar(session, actor, Vacuna, paciente_id, incluir_anulados)
+
+
+# --- Antirrábica ---
+
+
+def registrar_antirrabica(
+    session: Session, actor: Usuario, paciente_id: int, datos: DatosAntirrabica
+) -> Antirrabica:
+    return _registrar(session, actor, Antirrabica, paciente_id, datos)
+
+
+def editar_antirrabica(
+    session: Session, actor: Usuario, antirrabica_id: int, datos: DatosAntirrabica
+) -> Antirrabica:
+    return _editar(session, actor, Antirrabica, antirrabica_id, datos)
+
+
+def anular_antirrabica(
+    session: Session, actor: Usuario, antirrabica_id: int, motivo: str
+) -> Antirrabica:
+    return _anular(session, actor, Antirrabica, antirrabica_id, motivo)
+
+
+def obtener_antirrabica(session: Session, actor: Usuario, antirrabica_id: int) -> Antirrabica:
+    exigir_lectura(actor_vigente(session, actor))
+    return _obtener(session, Antirrabica, antirrabica_id)
+
+
+def listar_antirrabicas(
+    session: Session, actor: Usuario, paciente_id: int, *, incluir_anulados: bool = False
+) -> list[Antirrabica]:
+    return _listar(session, actor, Antirrabica, paciente_id, incluir_anulados)
+
+
+# --- Desparasitaciones ---
+
+
+def registrar_desparasitacion(
+    session: Session, actor: Usuario, paciente_id: int, datos: DatosDesparasitacion
+) -> Desparasitacion:
+    return _registrar(session, actor, Desparasitacion, paciente_id, datos)
+
+
+def editar_desparasitacion(
+    session: Session, actor: Usuario, desparasitacion_id: int, datos: DatosDesparasitacion
+) -> Desparasitacion:
+    return _editar(session, actor, Desparasitacion, desparasitacion_id, datos)
+
+
+def anular_desparasitacion(
+    session: Session, actor: Usuario, desparasitacion_id: int, motivo: str
+) -> Desparasitacion:
+    return _anular(session, actor, Desparasitacion, desparasitacion_id, motivo)
+
+
+def obtener_desparasitacion(
+    session: Session, actor: Usuario, desparasitacion_id: int
+) -> Desparasitacion:
+    exigir_lectura(actor_vigente(session, actor))
+    return _obtener(session, Desparasitacion, desparasitacion_id)
+
+
+def listar_desparasitaciones(
+    session: Session, actor: Usuario, paciente_id: int, *, incluir_anulados: bool = False
+) -> list[Desparasitacion]:
+    return _listar(session, actor, Desparasitacion, paciente_id, incluir_anulados)
 
 
 # --- Reglas comunes ---
