@@ -1,15 +1,25 @@
-"""Fechas de los registros médicos de un paciente, para validar su coherencia
-con las fechas de nacimiento y de fallecimiento.
+"""Reglas comunes a todos los registros médicos de un paciente (sanidad,
+consultas y, más adelante, estudios).
 
-Las fases siguientes (consultas, estudios) agregan su tabla a ``_REGISTROS``.
+- Solo se cargan registros en pacientes activos, con una fecha dentro de la vida
+  del animal (desde el nacimiento real, si está cargado, hasta el fallecimiento
+  inclusive).
+- Los registros no se borran: se anulan con un motivo.
+- ``rango_fechas_registros`` da las fechas extremas de los registros no anulados,
+  para validar la coherencia con el nacimiento y el fallecimiento. Cada tabla de
+  registros médicos se agrega a ``_REGISTROS``.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select, union_all
 from sqlalchemy.orm import Session
 
+from docvet.db.mixins import AnuladoMixin
+from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida
+from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Antirrabica, Desparasitacion, Vacuna
+from docvet.models.usuario import Usuario
 
 # (modelo, columna con la fecha del registro)
 _REGISTROS = [
@@ -17,6 +27,43 @@ _REGISTROS = [
     (Antirrabica, Antirrabica.fecha_administracion),
     (Desparasitacion, Desparasitacion.fecha_administracion),
 ]
+
+
+def paciente_para_cargar(session: Session, paciente_id: int) -> Paciente:
+    """Paciente al que se le carga un registro, con su fila bloqueada.
+
+    El bloqueo dura hasta el fin de la transacción: así, con varios puestos, la
+    carga no se cruza con un fallecimiento o una fecha de nacimiento en curso.
+    """
+    paciente = session.get(Paciente, paciente_id, with_for_update=True)
+    if paciente is None:
+        raise NoEncontrado(f"No existe el paciente {paciente_id}.")
+    if not paciente.activo:
+        raise OperacionNoPermitida(
+            "El paciente está dado de baja: reactivalo para cargarle registros."
+        )
+    return paciente
+
+
+def validar_fecha_en_vida(paciente: Paciente, fecha: date, que: str) -> None:
+    """``que`` nombra la fecha en los mensajes, por ejemplo "La fecha de aplicación"."""
+    # Solo contra la fecha de nacimiento real: la estimada por edad declarada es aproximada.
+    if paciente.fecha_nacimiento is not None and fecha < paciente.fecha_nacimiento:
+        raise DatosInvalidos(f"{que} es anterior al nacimiento del paciente.")
+    if paciente.fecha_fallecimiento is not None and fecha > paciente.fecha_fallecimiento:
+        raise DatosInvalidos(f"{que} es posterior al fallecimiento del paciente.")
+
+
+def marcar_anulado(registro: AnuladoMixin, actor: Usuario, motivo: str) -> None:
+    """Anula el registro. No chequea permisos ni hace flush: eso queda a quien llama."""
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise DatosInvalidos("Indicá el motivo de la anulación.")
+    registro.anulado = True
+    registro.motivo_anulacion = motivo
+    registro.anulado_at = datetime.now(UTC)
+    registro.anulado_by = actor.id
+    registro.updated_by = actor.id  # type: ignore[attr-defined]
 
 
 def rango_fechas_registros(session: Session, paciente_id: int) -> tuple[date, date] | None:
