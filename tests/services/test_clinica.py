@@ -5,14 +5,27 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
-from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
+from docvet.errores import (
+    ConsultaModificada,
+    DatosInvalidos,
+    NoEncontrado,
+    OperacionNoPermitida,
+    PermisoDenegado,
+)
 from docvet.models.clinica import Consulta, EstadoSistema, SistemaCorporal
 from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
-from docvet.services.clinica import listar_consultas, obtener_consulta, registrar_consulta
+from docvet.services.clinica import (
+    anular_consulta,
+    editar_consulta,
+    listar_consultas,
+    obtener_consulta,
+    registrar_consulta,
+)
 from docvet.services.esquemas import DatosConsulta, DatosSistema, NuevoUsuario
 from docvet.services.pacientes import dar_de_baja_paciente, marcar_fallecido
 from docvet.services.registros_medicos import marcar_anulado
@@ -220,3 +233,212 @@ def test_listar_consultas_funciona_con_paciente_dado_de_baja(
     dar_de_baja_paciente(db_session, propietario, consulta.paciente_id)
 
     assert listar_consultas(db_session, empleado, consulta.paciente_id) == [consulta]
+
+
+# --- Edición ---
+
+
+def test_editar_consulta_reemplaza_datos_y_sistemas_e_incrementa_version(
+    db_session: Session, propietario: Usuario, consulta: Consulta, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.CLINICA_EDITAR)
+    normal = DatosSistema(estado=EstadoSistema.NORMAL)
+    datos = _datos(
+        propietario,
+        motivo_consulta="Control",
+        peso_kg=None,
+        diagnostico_final="Otitis resuelta",
+        sistemas={SistemaCorporal.OIDOS: normal, SistemaCorporal.OJOS: normal},
+    )
+
+    editada = editar_consulta(db_session, empleado, consulta.id, datos, version_esperada=1)
+
+    assert editada.motivo_consulta == "Control"
+    assert editada.peso_kg is None
+    assert editada.diagnostico_final == "Otitis resuelta"
+    assert editada.version == 2
+    assert editada.updated_by == empleado.id
+    assert editada.created_by == propietario.id
+    estados = {fila.sistema: fila.estado for fila in editada.sistemas}
+    assert estados[SistemaCorporal.OIDOS] == estados[SistemaCorporal.OJOS] == EstadoSistema.NORMAL
+
+
+def test_editar_consulta_sistemas_omitidos_quedan_no_evaluados_y_siguen_siendo_12(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    datos = _datos(propietario, sistemas={})
+
+    editar_consulta(db_session, propietario, consulta.id, datos, version_esperada=1)
+    db_session.expire_all()
+
+    leida = obtener_consulta(db_session, propietario, consulta.id)
+    assert len(leida.sistemas) == 12
+    oidos = next(f for f in leida.sistemas if f.sistema == SistemaCorporal.OIDOS)
+    assert (oidos.estado, oidos.hallazgos) == (EstadoSistema.NO_EVALUADO, None)
+
+
+def test_editar_consulta_con_version_vieja_lanza_consulta_modificada_sin_cambios(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    editar_consulta(
+        db_session,
+        propietario,
+        consulta.id,
+        _datos(propietario, motivo_consulta="Primera edición"),
+        version_esperada=1,
+    )
+
+    with pytest.raises(ConsultaModificada, match="Otra persona modificó esta consulta"):
+        editar_consulta(
+            db_session,
+            propietario,
+            consulta.id,
+            _datos(propietario, motivo_consulta="Segunda edición"),
+            version_esperada=1,
+        )
+
+    assert consulta.motivo_consulta == "Primera edición"
+    assert consulta.version == 2
+
+
+def test_editar_consulta_detecta_cambio_hecho_por_otra_pc(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    # Otra PC editó la consulta: la versión cambió en la base, no en esta sesión.
+    # SQL directo: no actualiza el objeto que la sesión tiene en memoria.
+    db_session.execute(
+        text("UPDATE consulta SET version = version + 1 WHERE id = :id"), {"id": consulta.id}
+    )
+    assert consulta.version == 1
+
+    with pytest.raises(ConsultaModificada):
+        editar_consulta(
+            db_session, propietario, consulta.id, _datos(propietario), version_esperada=1
+        )
+
+
+def test_editar_consulta_conserva_veterinario_inactivo_si_no_cambia(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    otro = _veterinario(db_session, propietario)
+    consulta = registrar_consulta(db_session, propietario, paciente.id, _datos(otro))
+    dar_de_baja(db_session, propietario, otro.id)
+
+    editada = editar_consulta(
+        db_session,
+        propietario,
+        consulta.id,
+        _datos(otro, motivo_consulta="Corregido"),
+        version_esperada=1,
+    )
+
+    assert editada.veterinario_id == otro.id
+    assert editada.motivo_consulta == "Corregido"
+
+
+def test_editar_consulta_cambiar_a_un_no_veterinario_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, empleado: Usuario, consulta: Consulta
+) -> None:
+    with pytest.raises(DatosInvalidos, match="veterinario"):
+        editar_consulta(db_session, propietario, consulta.id, _datos(empleado), version_esperada=1)
+
+
+def test_editar_consulta_anulada_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    anular_consulta(db_session, propietario, consulta.id, "Error de carga")
+
+    with pytest.raises(OperacionNoPermitida, match="anulada"):
+        editar_consulta(
+            db_session, propietario, consulta.id, _datos(propietario), version_esperada=2
+        )
+
+
+def test_editar_consulta_rechazada_no_deja_cambios(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    marcar_fallecido(db_session, propietario, consulta.paciente_id, fecha=FECHA)
+    datos = _datos(propietario, motivo_consulta="Otro", fecha_consulta=date(2026, 12, 6))
+
+    with pytest.raises(DatosInvalidos):
+        editar_consulta(db_session, propietario, consulta.id, datos, version_esperada=1)
+
+    assert consulta.motivo_consulta == "Se rasca las orejas"
+    assert consulta.version == 1
+
+
+def test_editar_consulta_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, propietario: Usuario, consulta: Consulta, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.SANIDAD_EDITAR, Permiso.REGISTROS_ANULAR)
+
+    with pytest.raises(PermisoDenegado):
+        editar_consulta(db_session, empleado, consulta.id, _datos(propietario), version_esperada=1)
+
+
+def test_editar_consulta_inexistente_lanza_no_encontrado(
+    db_session: Session, propietario: Usuario
+) -> None:
+    with pytest.raises(NoEncontrado):
+        editar_consulta(db_session, propietario, 999_999, _datos(propietario), version_esperada=1)
+
+
+# --- Anulación ---
+
+
+def test_anular_consulta_registra_motivo_quien_y_cuando_e_incrementa_version(
+    db_session: Session, consulta: Consulta, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.REGISTROS_ANULAR)
+
+    anulada = anular_consulta(db_session, empleado, consulta.id, "  Paciente equivocado ")
+
+    assert anulada.anulado is True
+    assert anulada.motivo_anulacion == "Paciente equivocado"
+    assert anulada.anulado_by == anulada.updated_by == empleado.id
+    assert anulada.anulado_at is not None
+    assert anulada.version == 2
+    assert len(anulada.sistemas) == 12
+
+
+def test_anular_consulta_motivo_vacio_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    with pytest.raises(DatosInvalidos):
+        anular_consulta(db_session, propietario, consulta.id, "   ")
+
+    assert consulta.anulado is False
+
+
+def test_anular_consulta_ya_anulada_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    anular_consulta(db_session, propietario, consulta.id, "Error de carga")
+
+    with pytest.raises(OperacionNoPermitida):
+        anular_consulta(db_session, propietario, consulta.id, "Otra vez")
+
+
+def test_anular_consulta_sin_permiso_lanza_permiso_denegado(
+    db_session: Session, consulta: Consulta, con_permisos: ConPermisos
+) -> None:
+    empleado = con_permisos(Permiso.CLINICA_EDITAR)
+
+    with pytest.raises(PermisoDenegado):
+        anular_consulta(db_session, empleado, consulta.id, "Error de carga")
+
+
+def test_anular_consulta_de_paciente_dado_de_baja_esta_permitido(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    dar_de_baja_paciente(db_session, propietario, consulta.paciente_id)
+
+    assert anular_consulta(db_session, propietario, consulta.id, "Error").anulado is True
+
+
+def test_obtener_consulta_anulada_la_devuelve(
+    db_session: Session, propietario: Usuario, empleado: Usuario, consulta: Consulta
+) -> None:
+    anular_consulta(db_session, propietario, consulta.id, "Error de carga")
+
+    assert obtener_consulta(db_session, empleado, consulta.id).anulado is True
