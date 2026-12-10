@@ -1,4 +1,8 @@
-"""Administración de usuarios y permisos. Todo requiere ser propietario."""
+"""Administración de usuarios y permisos.
+
+Todo requiere ser propietario, salvo ``listar_veterinarios``: cualquier usuario
+activo lo necesita para elegir el veterinario de una consulta.
+"""
 
 from collections.abc import Iterable
 
@@ -7,12 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from docvet.auth.hashing import hashear_clave
-from docvet.auth.permisos import Permiso, exigir_propietario
+from docvet.auth.permisos import Permiso, exigir_lectura, exigir_propietario
 from docvet.db.restricciones import restriccion_violada
 from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, UsuarioDuplicado
 from docvet.models.usuario import UQ_USERNAME, PermisoUsuario, Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import NuevoUsuario, validar_clave
+
+_LARGO_MATRICULA = 30
 
 
 def listar_usuarios(session: Session, actor: Usuario) -> list[Usuario]:
@@ -90,6 +96,41 @@ def resetear_clave(session: Session, actor: Usuario, usuario_id: int, nueva_clav
     usuario.updated_by = actor.id
     session.flush()
     return usuario
+
+
+def definir_veterinario(
+    session: Session,
+    actor: Usuario,
+    usuario_id: int,
+    *,
+    es_veterinario: bool,
+    matricula: str | None = None,
+) -> Usuario:
+    """Marca o desmarca al usuario como veterinario y guarda su matrícula.
+
+    Las consultas ya cargadas conservan a su veterinario aunque se lo desmarque.
+    """
+    actor = _exigir_propietario(session, actor)
+    matricula = (matricula or "").strip() or None
+    if matricula is not None and len(matricula) > _LARGO_MATRICULA:
+        raise DatosInvalidos(f"La matrícula tiene como máximo {_LARGO_MATRICULA} caracteres.")
+    usuario = _obtener(session, usuario_id)
+    usuario.es_veterinario = es_veterinario
+    usuario.matricula = matricula
+    usuario.updated_by = actor.id
+    session.flush()
+    return usuario
+
+
+def listar_veterinarios(session: Session, actor: Usuario) -> list[Usuario]:
+    """Veterinarios activos: primero el propietario, después por nombre."""
+    exigir_lectura(actor_vigente(session, actor))
+    consulta = (
+        select(Usuario)
+        .where(Usuario.activo.is_(True), Usuario.es_veterinario.is_(True))
+        .order_by(Usuario.es_propietario.desc(), Usuario.nombre, Usuario.id)
+    )
+    return list(session.scalars(consulta))
 
 
 def _cambiar_activo(session: Session, actor: Usuario, usuario_id: int, *, activo: bool) -> Usuario:

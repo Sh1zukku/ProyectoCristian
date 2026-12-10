@@ -41,6 +41,7 @@ def crear_propietario_inicial(session: Session, datos: NuevoUsuario) -> Propieta
         password_hash=hashear_clave(datos.clave.get_secret_value()),
         clave_recuperacion_hash=hashear_clave_recuperacion(clave_recuperacion),
         es_propietario=True,
+        es_veterinario=True,
         activo=True,
     )
     session.flush()
