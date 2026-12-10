@@ -35,3 +35,7 @@ class OperacionNoPermitida(DocVetError):
 
 class ClienteDuplicado(DocVetError):
     """Ya existe un cliente con ese DNI/CUIT."""
+
+
+class ConsultaModificada(DocVetError):
+    """Otra persona modificó la consulta mientras se la editaba."""
