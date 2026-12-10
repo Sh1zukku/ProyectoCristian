@@ -12,9 +12,11 @@ from docvet.models.paciente import Paciente, Sexo
 from docvet.models.sanidad import TipoDesparasitacion
 from docvet.models.usuario import Usuario
 from docvet.services.clientes import dar_de_baja_cliente
+from docvet.services.clinica import anular_consulta, registrar_consulta
 from docvet.services.edad import Edad, calcular_edad
 from docvet.services.esquemas import (
     DatosAntirrabica,
+    DatosConsulta,
     DatosDesparasitacion,
     DatosPaciente,
     DatosVacuna,
@@ -462,3 +464,41 @@ def test_nacimiento_el_mismo_dia_del_primer_registro_se_permite(
     editado = editar_paciente(db_session, propietario, paciente.id, datos)
 
     assert editado.fecha_nacimiento == date(2021, 1, 1)
+
+
+# --- Coherencia con las consultas ---
+
+
+def _consultar(session: Session, actor: Usuario, paciente: Paciente, fecha: date):
+    datos = DatosConsulta(fecha_consulta=fecha, veterinario_id=actor.id, motivo_consulta="Control")
+    return registrar_consulta(session, actor, paciente.id, datos)
+
+
+def test_marcar_fallecido_antes_de_una_consulta_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _consultar(db_session, propietario, paciente, date(2026, 12, 5))
+
+    with pytest.raises(OperacionNoPermitida, match="posteriores a la fecha de fallecimiento"):
+        marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+
+def test_marcar_fallecido_antes_de_una_consulta_anulada_esta_permitido(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    consulta = _consultar(db_session, propietario, paciente, date(2026, 12, 5))
+    anular_consulta(db_session, propietario, consulta.id, "Paciente equivocado")
+
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+    assert fallecido.fallecido is True
+
+
+def test_editar_paciente_nacimiento_posterior_a_una_consulta_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _consultar(db_session, propietario, paciente, date(2021, 1, 10))
+    datos = FIRULAIS.model_copy(update={"fecha_nacimiento": date(2021, 2, 1)})
+
+    with pytest.raises(DatosInvalidos, match="anteriores a la fecha de nacimiento"):
+        editar_paciente(db_session, propietario, paciente.id, datos)

@@ -8,6 +8,7 @@ La carpeta del proyecto está vacía, así que se arranca de cero.
 - **Lenguaje y datos:** Python con PostgreSQL. Los tests van con pytest.
 - **Interfaz:** PySide6 (Qt).
 - **Despliegue:** por ahora una sola PC. Después PostgreSQL podría pasar a un servidor en red con varias PCs. Por eso la conexión se configura y no queda fija en el código.
+- **Sucursales** (decisión del usuario, 2026-12-10): la app puede usarse en dos sucursales del mismo veterinario líder, que quiere ver los datos de ambas. Para la ficha médica comparten una sola base, sin separar nada por sucursal. La separación se evalúa en la etapa de ventas y stock.
 - **Adjuntos:** se guardan dentro de PostgreSQL (`bytea`) en una tabla aparte, y su contenido se carga solo al pedirlo.
 
 ## Stack
@@ -37,7 +38,7 @@ tests/                 # unit (servicios/modelos) + ui (pytest-qt)
 Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` (FK a usuario). Los registros médicos no se borran físicamente: usan baja lógica (`anulado`, con motivo), para mantener la trazabilidad de la historia clínica.
 
 **Usuarios y permisos**
-- `usuario`: username, nombre, hash de contraseña, `es_propietario` (bool), activo.
+- `usuario`: username, nombre, hash de contraseña, `es_propietario` (bool), activo, `es_veterinario` (bool) y `matricula` (opcional). El propietario es veterinario por defecto.
 - `permiso_usuario`: (usuario_id, permiso). Los permisos son un enum fijo en código:
   - `clientes.editar`, `pacientes.editar`
   - `sanidad.editar`, `clinica.editar`, `estudios.editar`
@@ -66,12 +67,13 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
 - **Validación:** la fecha de la próxima dosis, refuerzo o tratamiento tiene que ser posterior a la de aplicación.
 
 **Sección 2 — Historia clínica** (`consulta`, una fila por consulta)
-- **Fecha:** fecha_consulta y veterinario (usuario).
+- **Fecha:** fecha_consulta y veterinario: un usuario marcado como veterinario, que se elige (por defecto el propietario). Quien carga la consulta queda en la auditoría.
 - **Anamnesis:** motivo_consulta, historia y relato_propietario.
 - **Examen físico:** peso_kg, temperatura_c, frecuencia_cardiaca (HR), frecuencia_respiratoria (RR), tllc_seg (CRT) y mucosas (MM).
-- **Examen por sistemas** (`consulta_sistema`): por cada sistema de un catálogo fijo, estado (normal o anormal) y hallazgos.
+- **Examen por sistemas** (`consulta_sistema`): por cada sistema de un catálogo fijo, estado (normal, anormal o no evaluado) y hallazgos. Un sistema anormal exige hallazgos.
   - Sistemas: tegumentario, ojos, oídos, boca y dientes, linfonódulos, cardiovascular, respiratorio, digestivo, urinario, reproductor, musculoesquelético y nervioso.
-  - Al crear la consulta se generan todos los sistemas como "normal". Así el examen siempre informa todos los sistemas, también los normales.
+  - Al crear la consulta se generan los 12 sistemas. Los que no se indican quedan como "no evaluado" (decisión del usuario, 2026-12-10): así la historia no afirma "normal" sobre algo que no se revisó. La interfaz ofrece "Marcar el resto como normal".
+- **Ediciones simultáneas:** la consulta tiene una `version`. Si otra persona la modificó mientras se editaba, se avisa en lugar de pisar los cambios.
 - **Evaluación:** diagnosticos_diferenciales, diagnostico_provisorio (presuntivo) y diagnostico_final (definitivo).
 - **Plan:** plan_diagnostico, plan_terapeutico, pronostico, indicaciones_propietario y fecha_control.
 - **Interfaz:** lista cronológica de consultas y un botón "Nueva consulta" que abre un formulario con pestañas Anamnesis / Examen / Evaluación / Plan.
@@ -144,7 +146,18 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - `marcar_fallecido` rechaza una fecha anterior a un registro no anulado. `editar_paciente` rechaza una fecha de nacimiento posterior a uno.
      - Las fases 5 y 6 tienen que agregar su tabla a `_REGISTROS` en `services/registros_medicos.py`.
    - **Para la fase 7:** la pestaña Sanidad lleva una casilla "Mostrar anulados".
-5. **Historia clínica:** consulta, examen por sistemas precargado, baja lógica y tests.
+5. ✅ **Historia clínica** (completado 2026-12-10): consulta, examen por sistemas, veterinarios, anulación, control de versión y tests.
+   - Diseño en `docs/superpowers/specs/2026-12-10-fase-5-historia-clinica-design.md` y plan en `docs/superpowers/plans/2026-12-10-fase-5-historia-clinica.md`.
+   - Modelos en `models/clinica.py` (`Consulta`, `ConsultaSistema`, `SistemaCorporal` con su `etiqueta`, `EstadoSistema`). Servicios en `services/clinica.py`: `registrar_consulta`, `editar_consulta(..., version_esperada=)`, `anular_consulta`, `obtener_consulta` y `listar_consultas`.
+   - Usuarios: `definir_veterinario` (solo propietario) y `listar_veterinarios` (cualquier usuario activo), en `services/usuarios.py`.
+   - Las reglas comunes de los registros médicos están en `services/registros_medicos.py`: `paciente_para_cargar`, `validar_fecha_en_vida`, `marcar_anulado` y `rango_fechas_registros`. La fase 6 las reutiliza y agrega su tabla a `_REGISTROS`.
+   - **Para la fase 6:** `estudio.consulta_id` apunta a `consulta`. Sugerencia: los estudios de una consulta anulada conservan el vínculo y siguen visibles.
+   - **Para la fase 7:**
+     - El selector de veterinario preselecciona al primero de `listar_veterinarios`.
+     - El formulario de la consulta tiene un botón "Marcar el resto como normal" y muestra los sistemas con `sistemas_en_orden`.
+     - Al guardar se pasa la `version` con la que se abrió la consulta; si llega `ConsultaModificada`, se muestra el mensaje y se ofrece recargar.
+     - La pestaña Historia clínica lleva una casilla "Mostrar anuladas".
+     - La administración de usuarios permite marcar veterinarios y cargar su matrícula.
 6. **Estudios y adjuntos:** subida, descarga, límite de tamaño, hash y carga diferida. Tests incluidos.
 7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.

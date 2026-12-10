@@ -1,6 +1,6 @@
 from typing import Any
 
-from sqlalchemy import Dialect, ForeignKey, Index, String, TypeDecorator, text, true
+from sqlalchemy import Dialect, ForeignKey, Index, String, TypeDecorator, false, text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from docvet.auth.permisos import Permiso, PermisoDesconocido
@@ -58,6 +58,9 @@ class Usuario(TimestampMixin, AuditoriaMixin, Base):
     clave_recuperacion_hash: Mapped[str | None] = mapped_column(String(255))
     es_propietario: Mapped[bool] = mapped_column(default=False, server_default="false")
     activo: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Se puede elegir como veterinario de una consulta.
+    es_veterinario: Mapped[bool] = mapped_column(default=False, server_default=false())
+    matricula: Mapped[str | None] = mapped_column(String(30))
 
     permisos: Mapped[list["PermisoUsuario"]] = relationship(
         back_populates="usuario",

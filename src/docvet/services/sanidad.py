@@ -9,19 +9,22 @@
   hasta el fallecimiento inclusive).
 """
 
-from datetime import UTC, date, datetime
-
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso, exigir_lectura, exigir_permiso
-from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida
+from docvet.errores import NoEncontrado, OperacionNoPermitida
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Antirrabica, Desparasitacion, Vacuna
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosAntirrabica, DatosDesparasitacion, DatosVacuna
+from docvet.services.registros_medicos import (
+    marcar_anulado,
+    paciente_para_cargar,
+    validar_fecha_en_vida,
+)
 
 type RegistroSanitario = Vacuna | Antirrabica | Desparasitacion
 
@@ -31,6 +34,9 @@ _CAMPO_FECHA: dict[type, str] = {
     Antirrabica: "fecha_administracion",
     Desparasitacion: "fecha_administracion",
 }
+
+# Cómo nombrar la fecha en los mensajes de error.
+_QUE_FECHA = "La fecha de aplicación"
 
 # Cómo nombrar cada tipo en los mensajes de error.
 _NOMBRE: dict[type, str] = {
@@ -141,8 +147,8 @@ def _registrar[R: RegistroSanitario](
     session: Session, actor: Usuario, modelo: type[R], paciente_id: int, datos: BaseModel
 ) -> R:
     actor = _exigir(session, actor, Permiso.SANIDAD_EDITAR)
-    paciente = _paciente_para_cargar(session, paciente_id)
-    _validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]))
+    paciente = paciente_para_cargar(session, paciente_id)
+    validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]), _QUE_FECHA)
     registro = modelo(paciente=paciente, created_by=actor.id, updated_by=actor.id)
     _aplicar(registro, datos)
     session.add(registro)
@@ -156,8 +162,8 @@ def _editar[R: RegistroSanitario](
     actor = _exigir(session, actor, Permiso.SANIDAD_EDITAR)
     registro = _registro_editable(session, modelo, registro_id)
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
-    paciente = _paciente_para_cargar(session, registro.paciente_id)
-    _validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]))
+    paciente = paciente_para_cargar(session, registro.paciente_id)
+    validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]), _QUE_FECHA)
     _aplicar(registro, datos)
     registro.updated_by = actor.id
     session.flush()
@@ -168,15 +174,8 @@ def _anular[R: RegistroSanitario](
     session: Session, actor: Usuario, modelo: type[R], registro_id: int, motivo: str
 ) -> R:
     actor = _exigir(session, actor, Permiso.REGISTROS_ANULAR)
-    motivo = (motivo or "").strip()
-    if not motivo:
-        raise DatosInvalidos("Indicá el motivo de la anulación.")
     registro = _registro_editable(session, modelo, registro_id)
-    registro.anulado = True
-    registro.motivo_anulacion = motivo
-    registro.anulado_at = datetime.now(UTC)
-    registro.anulado_by = actor.id
-    registro.updated_by = actor.id
+    marcar_anulado(registro, actor, motivo)
     session.flush()
     return registro
 
@@ -198,27 +197,6 @@ def _exigir(session: Session, actor: Usuario, permiso: Permiso) -> Usuario:
     vigente = actor_vigente(session, actor)
     exigir_permiso(vigente, permiso)
     return vigente
-
-
-def _paciente_para_cargar(session: Session, paciente_id: int) -> Paciente:
-    # Bloquea la fila del paciente hasta el fin de la transacción: así, con varios
-    # puestos, no se cruza con un fallecimiento o una fecha de nacimiento en curso.
-    paciente = session.get(Paciente, paciente_id, with_for_update=True)
-    if paciente is None:
-        raise NoEncontrado(f"No existe el paciente {paciente_id}.")
-    if not paciente.activo:
-        raise OperacionNoPermitida(
-            "El paciente está dado de baja: reactivalo para cargarle registros."
-        )
-    return paciente
-
-
-def _validar_fecha_en_vida(paciente: Paciente, fecha: date) -> None:
-    # Solo contra la fecha de nacimiento real: la estimada por edad declarada es aproximada.
-    if paciente.fecha_nacimiento is not None and fecha < paciente.fecha_nacimiento:
-        raise DatosInvalidos("La fecha de aplicación es anterior al nacimiento del paciente.")
-    if paciente.fecha_fallecimiento is not None and fecha > paciente.fecha_fallecimiento:
-        raise DatosInvalidos("La fecha de aplicación es posterior al fallecimiento del paciente.")
 
 
 def _obtener[R: RegistroSanitario](session: Session, modelo: type[R], registro_id: int) -> R:
