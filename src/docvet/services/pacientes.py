@@ -16,6 +16,7 @@ from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosPaciente
+from docvet.services.registros_medicos import rango_fechas_registros
 
 
 def crear_paciente(
@@ -44,6 +45,10 @@ def editar_paciente(
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     if paciente.fecha_fallecimiento is not None:
         _validar_fecha_fallecimiento(paciente.fecha_fallecimiento, datos.fecha_nacimiento)
+    if datos.fecha_nacimiento is not None:
+        rango = rango_fechas_registros(session, paciente.id)
+        if rango is not None and datos.fecha_nacimiento > rango[0]:
+            raise DatosInvalidos("Hay registros médicos anteriores a la fecha de nacimiento.")
     _aplicar(paciente, datos)
     paciente.updated_by = actor.id
     session.flush()
@@ -89,6 +94,12 @@ def marcar_fallecido(
     if fallecido:
         fecha = fecha or date.today()
         _validar_fecha_fallecimiento(fecha, paciente.fecha_nacimiento)
+        rango = rango_fechas_registros(session, paciente.id)
+        if rango is not None and fecha < rango[1]:
+            raise OperacionNoPermitida(
+                "Hay registros médicos posteriores a la fecha de fallecimiento:"
+                " corregí la fecha o anulá esos registros."
+            )
         paciente.fecha_fallecimiento = fecha
     else:
         paciente.fecha_fallecimiento = None
