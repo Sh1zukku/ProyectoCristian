@@ -79,10 +79,16 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
 - **Interfaz:** lista cronológica de consultas y un botón "Nueva consulta" que abre un formulario con pestañas Anamnesis / Examen / Evaluación / Plan.
 
 **Sección 3 — Estudios complementarios**
-- `estudio`: paciente_id, consulta_id (opcional, para vincularlo a una consulta), tipo (laboratorio, radiografía, ecografía, citología u otro), fecha, descripción e interpretación.
+- `estudio`: paciente_id, consulta_id (opcional, para vincularlo a una consulta del mismo paciente), tipo (laboratorio, radiografía, ecografía, citología u otro), fecha, descripción (obligatoria) e interpretación (opcional, porque el resultado puede llegar después).
+  - Tiene una `version` para avisar de ediciones simultáneas, como la consulta.
+  - Si la consulta vinculada se anula después, el estudio conserva el vínculo y sigue visible.
+- **Mover un estudio** (decisión del usuario, 2026-12-14): el estudio completo, con sus adjuntos, se puede pasar a cualquier animal, aunque sea de otro cliente. Cada movimiento queda en `estudio_movimiento` (origen, destino, consultas de origen y destino, quién, cuándo y motivo).
 - `estudio_adjunto`: estudio_id, nombre_archivo, mime_type, tamaño_bytes, sha256 y `contenido bytea`.
   - Va en una tabla separada y con carga diferida (`deferred`): listar estudios no trae los binarios.
   - Hay un límite de tamaño configurable (por ejemplo 25 MB por archivo).
+  - Los archivos se agregan en cualquier momento a un estudio no anulado: se puede guardar el estudio y sumar la radiografía cuando termine de descargarse (decisión del usuario, 2026-12-14).
+  - El mismo archivo (mismo SHA-256) no se adjunta dos veces, sin anular, al mismo estudio. Al leerlo se verifica el hash.
+  - **Archivo equivocado** (decisión del usuario, 2026-12-14): se anula con un motivo. Después, **solo el propietario** puede eliminarlo: se vacía el contenido y quedan el nombre, el tipo, el tamaño, el hash y quién, cuándo y por qué lo eliminó.
 - **Interfaz:** adjuntar varios archivos, abrirlos (se extraen a un temporal y se abren con la app del sistema) y descargarlos.
 
 ## Funcionalidades de interfaz (etapa 1)
@@ -158,7 +164,20 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - Al guardar se pasa la `version` con la que se abrió la consulta; si llega `ConsultaModificada`, se muestra el mensaje y se ofrece recargar.
      - La pestaña Historia clínica lleva una casilla "Mostrar anuladas".
      - La administración de usuarios permite marcar veterinarios y cargar su matrícula.
-6. **Estudios y adjuntos:** subida, descarga, límite de tamaño, hash y carga diferida. Tests incluidos.
+6. ✅ **Estudios y adjuntos** (completado 2026-12-14): subida, lectura, límite de tamaño, hash, carga diferida, mover estudios entre animales y anular o eliminar archivos. Tests incluidos.
+   - Diseño en `docs/superpowers/specs/2026-12-14-fase-6-estudios-adjuntos-design.md` y plan en `docs/superpowers/plans/2026-12-14-fase-6-estudios-adjuntos.md`.
+   - Modelos en `models/estudios.py` (`Estudio`, `EstudioAdjunto`, `EstudioMovimiento`, `TipoEstudio` con su `etiqueta`).
+   - Servicios:
+     - `services/estudios.py`: `registrar_estudio`, `editar_estudio(..., version_esperada=)`, `mover_estudio(..., motivo=, version_esperada=)`, `anular_estudio`, `obtener_estudio` y `listar_estudios`.
+     - `services/adjuntos.py`: `agregar_adjunto(..., max_bytes=)`, `leer_contenido_adjunto`, `anular_adjunto` y `eliminar_adjunto` (solo el propietario, y solo un archivo anulado o de un estudio anulado).
+   - `registros_medicos.py` suma `bloquear_paciente` (bloquea sin exigir que esté activo) y `Estudio` en `_REGISTROS`.
+   - **Para la fase 8 (README):** al eliminar un archivo, PostgreSQL no borra los bytes del disco al instante. Quedan hasta el próximo `VACUUM` y en las copias de seguridad que ya existan.
+   - **Para la fase 7:**
+     - La pestaña Estudios lleva una casilla "Mostrar anulados". Los archivos anulados y eliminados se muestran marcados.
+     - El botón "Agregar archivo" está disponible después de guardar el estudio. Se pasa `Settings.max_adjunto_bytes` a `agregar_adjunto`.
+     - El diálogo "Mover a otro animal" pide el animal de destino, una consulta opcional de ese animal y un motivo.
+     - "Eliminar archivo" solo aparece para el propietario.
+     - Si llega `EstudioModificado`, se muestra el mensaje y se ofrece recargar. Si llega `AdjuntoCorrupto`, se muestra el mensaje y no se abre el archivo.
 7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
