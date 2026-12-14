@@ -18,12 +18,13 @@ from sqlalchemy.orm import Session
 from docvet.auth.permisos import Permiso, exigir_lectura, exigir_permiso
 from docvet.errores import DatosInvalidos, EstudioModificado, NoEncontrado, OperacionNoPermitida
 from docvet.models.clinica import Consulta
-from docvet.models.estudios import Estudio
+from docvet.models.estudios import Estudio, EstudioMovimiento
 from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosEstudio
 from docvet.services.registros_medicos import (
+    bloquear_paciente,
     marcar_anulado,
     paciente_para_cargar,
     validar_fecha_en_vida,
@@ -69,6 +70,66 @@ def editar_estudio(
     validar_fecha_en_vida(paciente, datos.fecha, _QUE_FECHA)
     _validar_consulta(session, paciente.id, datos.consulta_id, actual=estudio.consulta_id)
     _aplicar(estudio, datos)
+    estudio.version += 1
+    estudio.updated_by = actor.id
+    session.flush()
+    return estudio
+
+
+def mover_estudio(
+    session: Session,
+    actor: Usuario,
+    estudio_id: int,
+    paciente_destino_id: int,
+    *,
+    consulta_destino_id: int | None = None,
+    motivo: str,
+    version_esperada: int,
+) -> Estudio:
+    """Pasa el estudio, con sus adjuntos, a otro paciente (de cualquier cliente).
+
+    El paciente de origen puede estar dado de baja: se está corrigiendo un error.
+    El destino tiene que estar activo y la fecha del estudio, dentro de su vida.
+    Si no se indica una consulta del destino, el estudio queda sin consulta.
+    """
+    actor = _exigir(session, actor, Permiso.ESTUDIOS_EDITAR)
+    motivo = (motivo or "").strip()
+    if not motivo:
+        raise DatosInvalidos("Indicá el motivo del cambio de paciente.")
+    origen_id = _obtener(session, estudio_id).paciente_id
+    if paciente_destino_id == origen_id:
+        raise DatosInvalidos("El estudio ya es de ese paciente.")
+    # Bloquear los dos pacientes siempre en el mismo orden (por id): así dos
+    # movimientos cruzados desde distintas PCs no se traban entre sí.
+    bloqueados = {
+        paciente_id: bloquear_paciente(session, paciente_id)
+        for paciente_id in sorted((origen_id, paciente_destino_id))
+    }
+    destino = bloqueados[paciente_destino_id]
+    estudio = obtener_estudio_bloqueado(session, estudio_id)
+    # Si otra PC lo movió entre la primera lectura y el bloqueo, la versión ya no coincide.
+    _exigir_editable(estudio, version_esperada)
+    if not destino.activo:
+        raise OperacionNoPermitida(
+            "El paciente de destino está dado de baja: reactivalo para pasarle el estudio."
+        )
+    validar_fecha_en_vida(destino, estudio.fecha, _QUE_FECHA)
+    _validar_consulta(session, destino.id, consulta_destino_id, actual=None)
+
+    session.add(
+        EstudioMovimiento(
+            estudio=estudio,
+            paciente_origen_id=estudio.paciente_id,
+            paciente_destino_id=destino.id,
+            consulta_origen_id=estudio.consulta_id,
+            consulta_destino_id=consulta_destino_id,
+            motivo=motivo,
+            created_by=actor.id,
+            updated_by=actor.id,
+        )
+    )
+    estudio.paciente = destino
+    estudio.consulta_id = consulta_destino_id
     estudio.version += 1
     estudio.updated_by = actor.id
     session.flush()
