@@ -24,6 +24,7 @@ from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.ui.contexto import ContextoApp, Hecho
+from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de
 
 if TYPE_CHECKING:
@@ -86,6 +87,7 @@ class VentanaPrincipal(QMainWindow):
 
         self.accion_usuarios = QAction("Usuarios", self)
         self.accion_mi_cuenta = QAction("Mi cuenta", self)
+        self.accion_mi_cuenta.triggered.connect(lambda: self.abrir_mi_cuenta())
         menu.addAction(self.accion_usuarios)
         menu.addAction(self.accion_mi_cuenta)
 
@@ -98,6 +100,9 @@ class VentanaPrincipal(QMainWindow):
             "padding: 6px 10px; font-weight: bold; font-size: 14px;"
         )
         self.accion_usuarios.setVisible(bool(self.actor.es_propietario))
+
+    def abrir_mi_cuenta(self) -> None:
+        MiCuentaDialogo(self).exec()
 
     # --- Pestañas ---
 
