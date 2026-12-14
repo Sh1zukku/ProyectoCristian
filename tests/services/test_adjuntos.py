@@ -12,6 +12,7 @@ from docvet.auth.permisos import Permiso
 from docvet.errores import (
     AdjuntoCorrupto,
     DatosInvalidos,
+    EstudioModificado,
     NoEncontrado,
     OperacionNoPermitida,
     PermisoDenegado,
@@ -27,7 +28,8 @@ from docvet.services.adjuntos import (
 )
 from docvet.services.esquemas import DatosEstudio
 from docvet.services.estudios import anular_estudio, listar_estudios, registrar_estudio
-from docvet.services.pacientes import dar_de_baja_paciente, marcar_fallecido
+from docvet.services.pacientes import crear_paciente, dar_de_baja_paciente, marcar_fallecido
+from tests.services.conftest import FIRULAIS
 
 ConPermisos = Callable[..., Usuario]
 
@@ -451,3 +453,57 @@ def test_listar_estudios_despues_de_eliminar_muestra_adjunto_marcado(
     assert adjunto.eliminado is True
     assert adjunto.nombre_archivo == "informe.pdf"
     assert adjunto.sha256 == hashlib.sha256(PDF).hexdigest()
+
+
+# --- Otra PC y datos viejos en la sesión (revisión final) ---
+
+
+def test_agregar_adjunto_con_estudio_movido_por_otra_pc_lanza_estudio_modificado(
+    db_session: Session,
+    propietario: Usuario,
+    paciente: Paciente,
+    estudio: Estudio,
+) -> None:
+    datos = FIRULAIS.model_copy(update={"nombre": "Rocky"})
+    otro = crear_paciente(db_session, propietario, paciente.cliente_id, datos)
+    # Otra PC mueve el estudio y da de baja al destino; esta sesión conserva la copia vieja.
+    db_session.execute(
+        text("UPDATE estudio SET paciente_id = :p WHERE id = :e"), {"p": otro.id, "e": estudio.id}
+    )
+    db_session.execute(text("UPDATE paciente SET activo = false WHERE id = :p"), {"p": otro.id})
+
+    with pytest.raises(EstudioModificado):
+        _agregar(db_session, propietario, estudio)
+
+
+def test_leer_contenido_adjunto_eliminado_por_otra_pc_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, adjunto_anulado: EstudioAdjunto
+) -> None:
+    db_session.execute(
+        text(
+            "UPDATE estudio_adjunto SET contenido = NULL, eliminado = true,"
+            " motivo_eliminacion = 'x', eliminado_at = now(), eliminado_by = :u WHERE id = :id"
+        ),
+        {"u": propietario.id, "id": adjunto_anulado.id},
+    )
+
+    with pytest.raises(OperacionNoPermitida):
+        leer_contenido_adjunto(db_session, propietario, adjunto_anulado.id)
+
+
+@pytest.mark.parametrize("nombre", ["..", ".", "dir/..", "a\x00b.pdf", "rx?.jpg", 'a"b.pdf'])
+def test_agregar_adjunto_nombre_no_valido_como_archivo_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, estudio: Estudio, nombre: str
+) -> None:
+    with pytest.raises(DatosInvalidos):
+        _agregar(db_session, propietario, estudio, nombre)
+
+
+def test_agregar_adjunto_no_deja_el_contenido_cargado_en_la_sesion(
+    db_session: Session, propietario: Usuario, paciente: Paciente, estudio: Estudio
+) -> None:
+    _agregar(db_session, propietario, estudio)
+
+    [listado] = listar_estudios(db_session, propietario, paciente.id)
+
+    assert all("contenido" in inspect(a).unloaded for a in listado.adjuntos)

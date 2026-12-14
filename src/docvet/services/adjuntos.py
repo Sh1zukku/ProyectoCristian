@@ -30,12 +30,13 @@ from docvet.errores import (
 from docvet.models.estudios import Estudio, EstudioAdjunto
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
-from docvet.services.estudios import obtener_estudio_bloqueado
+from docvet.services.estudios import exigir_mismo_paciente, obtener_estudio_bloqueado
 from docvet.services.registros_medicos import marcar_anulado, paciente_para_cargar
 
 _MB = 1024 * 1024
 _LARGO_NOMBRE = 255
 _MIME_GENERICO = "application/octet-stream"
+_CARACTERES_PROHIBIDOS = set('<>:"|?*')
 
 
 def agregar_adjunto(
@@ -65,8 +66,9 @@ def agregar_adjunto(
     if estudio is None:
         raise NoEncontrado(f"No existe el estudio {estudio_id}.")
     # Mismo orden de bloqueo que al editar el estudio (paciente, después estudio).
-    paciente_para_cargar(session, estudio.paciente_id)
+    paciente = paciente_para_cargar(session, estudio.paciente_id)
     estudio = obtener_estudio_bloqueado(session, estudio_id)
+    exigir_mismo_paciente(estudio, paciente.id)
     if estudio.anulado:
         raise OperacionNoPermitida("El estudio está anulado.")
 
@@ -93,19 +95,27 @@ def agregar_adjunto(
     )
     session.add(adjunto)
     session.flush()
+    # Que el binario no quede en memoria en la sesión: se carga solo al leerlo.
+    session.expire(adjunto, ["contenido"])
     return adjunto
 
 
 def leer_contenido_adjunto(session: Session, actor: Usuario, adjunto_id: int) -> bytes:
     """Contenido del archivo, verificado contra su hash. Los anulados también se leen."""
     exigir_lectura(actor_vigente(session, actor))
-    adjunto = _obtener(session, adjunto_id)
-    if adjunto.eliminado:
+    # Todo de la base en una sola lectura: la copia en la sesión puede estar vieja
+    # (otra PC pudo eliminar el archivo).
+    fila = session.execute(
+        select(EstudioAdjunto.eliminado, EstudioAdjunto.sha256, EstudioAdjunto.contenido).where(
+            EstudioAdjunto.id == adjunto_id
+        )
+    ).one_or_none()
+    if fila is None:
+        raise NoEncontrado(f"No existe el archivo {adjunto_id}.")
+    eliminado, sha256, contenido = fila
+    if eliminado:
         raise OperacionNoPermitida("El archivo fue eliminado.")
-    contenido = session.scalar(
-        select(EstudioAdjunto.contenido).where(EstudioAdjunto.id == adjunto_id)
-    )
-    if contenido is None or hashlib.sha256(contenido).hexdigest() != adjunto.sha256:
+    if contenido is None or hashlib.sha256(contenido).hexdigest() != sha256:
         raise AdjuntoCorrupto(
             "El archivo está dañado: su contenido no coincide con el que se guardó."
         )
@@ -168,16 +178,12 @@ def _nombre_limpio(nombre_archivo: str) -> str:
     nombre = PureWindowsPath((nombre_archivo or "").strip()).name.strip()
     if not nombre:
         raise DatosInvalidos("Indicá el nombre del archivo.")
+    # La fase 7 extrae el archivo a una carpeta temporal con este nombre.
+    if nombre in (".", "..") or any(c in _CARACTERES_PROHIBIDOS or ord(c) < 32 for c in nombre):
+        raise DatosInvalidos("El nombre del archivo no es válido.")
     if len(nombre) > _LARGO_NOMBRE:
         raise DatosInvalidos(f"El nombre del archivo tiene como máximo {_LARGO_NOMBRE} caracteres.")
     return nombre
-
-
-def _obtener(session: Session, adjunto_id: int) -> EstudioAdjunto:
-    adjunto = session.get(EstudioAdjunto, adjunto_id)
-    if adjunto is None:
-        raise NoEncontrado(f"No existe el archivo {adjunto_id}.")
-    return adjunto
 
 
 def _obtener_bloqueado(session: Session, adjunto_id: int) -> EstudioAdjunto:

@@ -65,6 +65,7 @@ def editar_estudio(
     # Mismo orden de bloqueo que al registrar (paciente, después estudio).
     paciente = paciente_para_cargar(session, paciente_id)
     estudio = obtener_estudio_bloqueado(session, estudio_id)
+    exigir_mismo_paciente(estudio, paciente_id)
     _exigir_editable(estudio, version_esperada)
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     validar_fecha_en_vida(paciente, datos.fecha, _QUE_FECHA)
@@ -178,6 +179,12 @@ def obtener_estudio_bloqueado(session: Session, estudio_id: int) -> Estudio:
     if estudio is None:
         raise NoEncontrado(f"No existe el estudio {estudio_id}.")
     return estudio
+
+
+def exigir_mismo_paciente(estudio: Estudio, paciente_id: int) -> None:
+    """Después de bloquear: si otra PC movió el estudio, el paciente bloqueado no es el suyo."""
+    if estudio.paciente_id != paciente_id:
+        raise EstudioModificado(_MODIFICADO)
 
 
 def _exigir(session: Session, actor: Usuario, permiso: Permiso) -> Usuario:

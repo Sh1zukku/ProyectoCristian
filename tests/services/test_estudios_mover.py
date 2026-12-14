@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import date
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
@@ -309,3 +310,15 @@ def test_marcar_fallecido_del_origen_despues_de_mover_ya_no_lo_considera(
     fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
 
     assert fallecido.fallecido is True
+
+
+def test_mover_estudio_a_paciente_dado_de_baja_por_otra_pc_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, otro_paciente: Paciente, estudio: Estudio
+) -> None:
+    # Otra PC da de baja al destino; esta sesión conserva la copia vieja del paciente.
+    db_session.execute(
+        text("UPDATE paciente SET activo = false WHERE id = :p"), {"p": otro_paciente.id}
+    )
+
+    with pytest.raises(OperacionNoPermitida):
+        _mover(db_session, propietario, estudio, otro_paciente.id)

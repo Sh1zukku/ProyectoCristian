@@ -385,3 +385,27 @@ def test_estudio_de_consulta_anulada_conserva_vinculo_y_sigue_listado(
     listados = listar_estudios(db_session, propietario, paciente.id)
     assert [e.id for e in listados] == [estudio.id]
     assert listados[0].consulta_id == consulta.id
+
+
+def test_registrar_estudio_paciente_dado_de_baja_por_otra_pc_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    db_session.execute(text("UPDATE paciente SET activo = false WHERE id = :p"), {"p": paciente.id})
+
+    with pytest.raises(OperacionNoPermitida):
+        registrar_estudio(db_session, propietario, paciente.id, _datos())
+
+
+def test_editar_estudio_movido_por_otra_pc_lanza_estudio_modificado(
+    db_session: Session, propietario: Usuario, otro_paciente: Paciente, estudio: Estudio
+) -> None:
+    db_session.execute(
+        text("UPDATE estudio SET paciente_id = :p WHERE id = :e"),
+        {"p": otro_paciente.id, "e": estudio.id},
+    )
+    db_session.execute(
+        text("UPDATE paciente SET activo = false WHERE id = :p"), {"p": otro_paciente.id}
+    )
+
+    with pytest.raises(EstudioModificado):
+        editar_estudio(db_session, propietario, estudio.id, _datos(), version_esperada=1)

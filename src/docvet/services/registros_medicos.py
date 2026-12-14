@@ -48,8 +48,12 @@ def paciente_para_cargar(session: Session, paciente_id: int) -> Paciente:
 
 
 def bloquear_paciente(session: Session, paciente_id: int) -> Paciente:
-    """El paciente con su fila bloqueada hasta el fin de la transacción, esté activo o no."""
-    paciente = session.get(Paciente, paciente_id, with_for_update=True)
+    """El paciente con su fila bloqueada hasta el fin de la transacción, esté activo o no.
+
+    Se relee de la base (``populate_existing``): la copia en memoria de la sesión
+    puede estar vieja si otra PC lo dio de baja o marcó su fallecimiento.
+    """
+    paciente = session.get(Paciente, paciente_id, with_for_update=True, populate_existing=True)
     if paciente is None:
         raise NoEncontrado(f"No existe el paciente {paciente_id}.")
     return paciente
