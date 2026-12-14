@@ -179,6 +179,14 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - "Eliminar archivo" solo aparece para el propietario.
      - Si llega `EstudioModificado`, se muestra el mensaje y se ofrece recargar. Si llega `AdjuntoCorrupto`, se muestra el mensaje y no se abre el archivo.
 7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
+   - Diseño en `docs/superpowers/specs/2026-12-14-fase-7-interfaz-design.md`. Se entrega en tres sub-fases (7a, 7b y 7c), cada una con su plan y su PR.
+   - **7a completada (2026-12-14):** arranque (`python -m docvet`), primer arranque, login, "Olvidé mi contraseña", una ventana por usuario con varias sesiones a la vez, Mi cuenta y administración de usuarios. Plan en `docs/superpowers/plans/2026-12-14-fase-7a-base-y-cuentas.md`.
+     - Piezas para la 7b y la 7c:
+       - Las acciones van por `VentanaPrincipal.intentar` (sesión corta, errores en castellano y revisión del usuario si llega `PermisoDenegado`).
+       - Las fichas se abren con `abrir_pestana(clave, titulo, crear)`. Una pestaña con borrador define `tiene_cambios()`.
+       - Los botones se refrescan con la señal `actor_actualizado`.
+       - Los modales pasan por `contexto.avisos`, que los tests reemplazan con `AvisosFalsos`.
+     - La app lee el `.env` de la carpeta desde donde se ejecuta, como las migraciones.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
 ## Estrategia de tests

@@ -1,0 +1,127 @@
+"""Arranque de la app de escritorio (``python -m docvet``).
+
+1. Carga la configuración y verifica que la base responda y tenga las tablas.
+2. Si no hay usuarios, abre el asistente de primer arranque; si no, el login.
+3. Cada usuario que entra tiene su ventana. Al cerrarse la última, vuelve el login.
+"""
+
+import logging
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+from PySide6.QtCore import QStandardPaths
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
+from sqlalchemy import Connection, Engine, inspect
+from sqlalchemy.exc import OperationalError
+
+from docvet.config import ConfigError, Settings, load_settings
+from docvet.db.sesion import crear_engine, crear_fabrica_de_sesiones
+from docvet.models.usuario import Usuario
+from docvet.services.autenticacion import hay_usuarios
+from docvet.ui.avisos import Avisos, AvisosQt
+from docvet.ui.contexto import ContextoApp
+from docvet.ui.login import LoginDialogo
+from docvet.ui.primer_arranque import PrimerArranqueDialogo
+from docvet.ui.sesiones import RegistroVentanas
+
+MENSAJE_SIN_CONEXION = (
+    "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo "
+    ".env (o [database] url en config.toml) y que PostgreSQL esté funcionando."
+)
+MENSAJE_SIN_TABLAS = (
+    "La base de datos no tiene las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
+)
+
+
+class ErrorDeArranque(Exception):
+    """La app no puede arrancar; el mensaje está listo para mostrar."""
+
+
+def cargar_entorno(carpeta: Path) -> None:
+    """Lee el ``.env`` de la carpeta (como las migraciones), sin pisar lo ya definido."""
+    load_dotenv(carpeta / ".env", override=False)
+
+
+def verificar_base(conectable: Engine | Connection) -> None:
+    try:
+        if isinstance(conectable, Engine):
+            with conectable.connect() as conexion:
+                _verificar_tablas(conexion)
+        else:
+            _verificar_tablas(conectable)
+    except OperationalError as error:
+        raise ErrorDeArranque(MENSAJE_SIN_CONEXION) from error
+
+
+def _verificar_tablas(conexion: Connection) -> None:
+    if not inspect(conexion).has_table("usuario"):
+        raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
+
+
+def preparar_contexto(settings: Settings, avisos: Avisos) -> ContextoApp:
+    engine = crear_engine(settings.database_url)
+    verificar_base(engine)
+    return ContextoApp(settings=settings, fabrica=crear_fabrica_de_sesiones(engine), avisos=avisos)
+
+
+def hay_que_hacer_primer_arranque(contexto: ContextoApp) -> bool:
+    with contexto.transaccion() as session:
+        return not hay_usuarios(session)
+
+
+def _configurar_log() -> None:
+    carpeta = Path(
+        QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+    )
+    carpeta.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=carpeta / "docvet.log",
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        encoding="utf-8",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    app = QApplication.instance() or QApplication(sys.argv if argv is None else argv)
+    assert isinstance(app, QApplication)
+    app.setApplicationName("DocVet")
+    app.setStyle("Fusion")
+    # Al cerrar la última ventana se vuelve al login: la app sale de forma explícita.
+    app.setQuitOnLastWindowClosed(False)
+    _configurar_log()
+    cargar_entorno(Path.cwd())
+
+    try:
+        contexto = preparar_contexto(load_settings(), AvisosQt())
+    except (ConfigError, ErrorDeArranque) as error:
+        QMessageBox.critical(None, "DocVet", str(error))
+        return 1
+
+    def pedir_login(parent: QWidget | None) -> Usuario | None:
+        dialogo = LoginDialogo(contexto, parent)
+        return dialogo.usuario if dialogo.exec() == QDialog.DialogCode.Accepted else None
+
+    def al_quedar_vacio() -> None:
+        usuario = pedir_login(None)
+        if usuario is None:
+            app.quit()
+        else:
+            registro.abrir(usuario)
+
+    registro = RegistroVentanas(contexto, pedir_login=pedir_login, al_quedar_vacio=al_quedar_vacio)
+
+    usuario: Usuario | None = None
+    if hay_que_hacer_primer_arranque(contexto):
+        dialogo = PrimerArranqueDialogo(contexto)
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            usuario = dialogo.usuario
+        elif hay_que_hacer_primer_arranque(contexto):
+            return 0  # se canceló el asistente
+    if usuario is None:
+        usuario = pedir_login(None)
+    if usuario is None:
+        return 0
+    registro.abrir(usuario)
+    return app.exec()

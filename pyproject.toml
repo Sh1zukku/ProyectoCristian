@@ -29,6 +29,7 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+qt_api = "pyside6"
 
 [tool.coverage.run]
 source = ["docvet"]
