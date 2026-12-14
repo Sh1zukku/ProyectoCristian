@@ -39,3 +39,11 @@ class ClienteDuplicado(DocVetError):
 
 class ConsultaModificada(DocVetError):
     """Otra persona modificó la consulta mientras se la editaba."""
+
+
+class EstudioModificado(DocVetError):
+    """Otra persona modificó el estudio mientras se lo editaba o movía."""
+
+
+class AdjuntoCorrupto(DocVetError):
+    """El contenido guardado de un adjunto no coincide con su hash."""

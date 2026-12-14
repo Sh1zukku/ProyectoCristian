@@ -19,6 +19,7 @@ from pydantic import (
 )
 
 from docvet.models.clinica import EstadoSistema, SistemaCorporal
+from docvet.models.estudios import TipoEstudio
 from docvet.models.paciente import Sexo
 from docvet.models.sanidad import TipoDesparasitacion
 
@@ -295,3 +296,21 @@ class DatosConsulta(BaseModel):
     def sistemas_completos(self) -> dict[SistemaCorporal, DatosSistema]:
         """Los 12 sistemas, en orden; los no indicados, como no evaluados."""
         return {sistema: self.sistemas.get(sistema, _NO_EVALUADO) for sistema in SistemaCorporal}
+
+
+class DatosEstudio(BaseModel):
+    """Datos de un estudio, para el alta y para la edición (reemplaza todos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tipo: TipoEstudio
+    fecha: date
+    descripcion: TextoLargoObligatorio
+    interpretacion: TextoLargo = None
+    consulta_id: int | None = None
+
+    @model_validator(mode="after")
+    def _validar_fecha(self) -> Self:
+        if self.fecha > date.today():
+            raise ValueError("La fecha del estudio no puede ser posterior a hoy.")
+        return self
