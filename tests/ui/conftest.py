@@ -17,6 +17,7 @@ from docvet.services.autenticacion import PropietarioCreado, crear_propietario_i
 from docvet.services.esquemas import NuevoUsuario
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
+from docvet.ui.sesiones import RegistroVentanas
 from tests.ui.soporte import AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
@@ -66,3 +67,24 @@ def propietario(primer_arranque_ui: PropietarioCreado) -> Usuario:
 def empleado(contexto: ContextoApp, propietario: Usuario) -> Usuario:
     with contexto.transaccion() as session:
         return crear_usuario(session, propietario, DATOS_EMPLEADO)
+
+
+class RegistroDePrueba(RegistroVentanas):
+    """Registro con login simulado: ``logins`` son las respuestas que dará."""
+
+    def __init__(self, contexto: ContextoApp) -> None:
+        self.logins: list[Usuario] = []
+        self.vacio: list[bool] = []
+        super().__init__(
+            contexto,
+            pedir_login=lambda parent: self.logins.pop(0) if self.logins else None,
+            al_quedar_vacio=lambda: self.vacio.append(True),
+        )
+
+
+@pytest.fixture
+def registro(contexto: ContextoApp) -> Iterator[RegistroDePrueba]:
+    registro = RegistroDePrueba(contexto)
+    yield registro
+    for ventana in registro.ventanas():
+        ventana.cerrar_forzado()
