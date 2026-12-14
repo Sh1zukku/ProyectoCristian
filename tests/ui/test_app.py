@@ -1,10 +1,18 @@
 """Arranque de la app: verificación de la base y elección de la primera pantalla."""
 
+import os
+from pathlib import Path
+
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
-from docvet.app import ErrorDeArranque, hay_que_hacer_primer_arranque, verificar_base
+from docvet.app import (
+    ErrorDeArranque,
+    cargar_entorno,
+    hay_que_hacer_primer_arranque,
+    verificar_base,
+)
 from docvet.db.sesion import crear_engine
 from docvet.models.usuario import Usuario
 from docvet.ui.contexto import ContextoApp
@@ -41,3 +49,21 @@ def test_sin_usuarios_hay_que_hacer_primer_arranque(contexto: ContextoApp):
 
 def test_con_propietario_no_hay_primer_arranque(contexto: ContextoApp, propietario: Usuario):
     assert hay_que_hacer_primer_arranque(contexto) is False
+
+
+def test_cargar_entorno_lee_el_env_sin_pisar_lo_definido(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    (tmp_path / ".env").write_text(
+        "DOCVET_DATABASE_URL=postgresql://desde-env/x\nDOCVET_PRUEBA_7A=del-archivo\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("DOCVET_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DOCVET_PRUEBA_7A", "ya-definida")
+    cargar_entorno(tmp_path)
+    assert os.environ["DOCVET_DATABASE_URL"] == "postgresql://desde-env/x"
+    assert os.environ["DOCVET_PRUEBA_7A"] == "ya-definida"
+
+
+def test_cargar_entorno_sin_archivo_no_falla(tmp_path: Path):
+    cargar_entorno(tmp_path)

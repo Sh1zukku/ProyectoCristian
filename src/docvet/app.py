@@ -9,6 +9,7 @@ import logging
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 from sqlalchemy import Connection, Engine, inspect
@@ -25,8 +26,8 @@ from docvet.ui.primer_arranque import PrimerArranqueDialogo
 from docvet.ui.sesiones import RegistroVentanas
 
 MENSAJE_SIN_CONEXION = (
-    "No se pudo conectar a la base de datos. Revisá [database] url en config.toml "
-    "o la variable DOCVET_DATABASE_URL."
+    "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo "
+    ".env (o [database] url en config.toml) y que PostgreSQL esté funcionando."
 )
 MENSAJE_SIN_TABLAS = (
     "La base de datos no tiene las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
@@ -35,6 +36,11 @@ MENSAJE_SIN_TABLAS = (
 
 class ErrorDeArranque(Exception):
     """La app no puede arrancar; el mensaje está listo para mostrar."""
+
+
+def cargar_entorno(carpeta: Path) -> None:
+    """Lee el ``.env`` de la carpeta (como las migraciones), sin pisar lo ya definido."""
+    load_dotenv(carpeta / ".env", override=False)
 
 
 def verificar_base(conectable: Engine | Connection) -> None:
@@ -85,6 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     # Al cerrar la última ventana se vuelve al login: la app sale de forma explícita.
     app.setQuitOnLastWindowClosed(False)
     _configurar_log()
+    cargar_entorno(Path.cwd())
 
     try:
         contexto = preparar_contexto(load_settings(), AvisosQt())
