@@ -1,8 +1,10 @@
 """Ventana principal: identidad, pestañas, cambios sin guardar y baja del usuario."""
 
 import pytest
+from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso, tiene_permiso
@@ -170,3 +172,44 @@ def test_permiso_denegado_refresca_el_actor(
     assert v.intentar(falla) is None
     assert senales == [1]
     assert tiene_permiso(v.actor, Permiso.CLIENTES_EDITAR)
+
+
+def test_activarse_con_la_base_caida_no_muestra_errores(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    registro: RegistroDePrueba,
+    propietario: Usuario,
+    avisos: AvisosFalsos,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Si al activarse no puede leer el usuario, no abre un modal: cerrarlo
+    reactivaría la ventana y el error volvería a aparecer sin fin."""
+    v = registro.abrir(propietario)
+
+    def base_caida() -> Session:
+        raise OperationalError("SELECT 1", {}, Exception("se cayó la base"))
+
+    monkeypatch.setattr(contexto, "fabrica", base_caida)
+    monkeypatch.setattr(v, "isActiveWindow", lambda: True)
+    for _ in range(3):
+        QApplication.sendEvent(v, QEvent(QEvent.Type.ActivationChange))
+    assert avisos.errores == []
+    assert v.isVisible() and registro.ventanas() == [v]
+
+
+def test_activarse_detecta_la_baja(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    registro: RegistroDePrueba,
+    propietario: Usuario,
+    empleado: Usuario,
+    avisos: AvisosFalsos,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    v = registro.abrir(empleado)
+    with contexto.transaccion() as s:
+        dar_de_baja(s, propietario, empleado.id)
+    monkeypatch.setattr(v, "isActiveWindow", lambda: True)
+    QApplication.sendEvent(v, QEvent(QEvent.Type.ActivationChange))
+    assert avisos.informes == ["Tu usuario fue dado de baja. Se cerró tu sesión."]
+    assert registro.ventanas() == []

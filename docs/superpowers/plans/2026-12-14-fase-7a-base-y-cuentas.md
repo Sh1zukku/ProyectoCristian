@@ -82,29 +82,43 @@
 def test_nuevo_usuario_vacio_traduce_cada_campo():
     with pytest.raises(ValidationError) as e:
         NuevoUsuario(username="ab", nombre="  ", clave="corta")
-    msgs = traducir_validacion(e.value, {"username": "Usuario", "nombre": "Nombre", "clave": "Contraseña"})
+    msgs = traducir_validacion(
+        e.value, {"username": "Usuario", "nombre": "Nombre", "clave": "Contraseña"}
+    )
     assert "Usuario: no tiene un formato válido." in msgs
     assert "Nombre: es obligatorio." in msgs
     assert "Contraseña: tiene que tener al menos 8 caracteres." in msgs
 
+
 def test_value_error_conserva_el_mensaje_propio_sin_prefijo():
     with pytest.raises(ValidationError) as e:
-        DatosPaciente(nombre="Toby", especie="Perro", fecha_nacimiento=date(2020, 1, 1),
-                      edad_declarada_anios=3, edad_declarada_fecha=date(2024, 1, 1))
-    assert traducir_validacion(e.value) == ["Indicá la fecha de nacimiento o la edad declarada, no ambas."]
+        DatosPaciente(
+            nombre="Toby",
+            especie="Perro",
+            fecha_nacimiento=date(2020, 1, 1),
+            edad_declarada_anios=3,
+            edad_declarada_fecha=date(2024, 1, 1),
+        )
+    assert traducir_validacion(e.value) == [
+        "Indicá la fecha de nacimiento o la edad declarada, no ambas."
+    ]
+
 
 def test_validar_clave_suelta_usa_la_contrasena_como_campo():
     with pytest.raises(ValidationError) as e:
         validar_clave("123")
     assert traducir_validacion(e.value) == ["La contraseña: tiene que tener al menos 8 caracteres."]
 
+
 def test_sin_etiqueta_usa_el_nombre_del_campo():
     with pytest.raises(ValidationError) as e:
         NuevoUsuario.model_validate({"username": "valido", "clave": "12345678"})
     assert traducir_validacion(e.value) == ["nombre: es obligatorio."]
 
+
 def test_mensaje_de_docvet_error_es_su_texto():
     assert mensaje_de_error(PermisoDenegado("No tenés permiso.")) == "No tenés permiso."
+
 
 def test_error_inesperado_da_mensaje_generico_y_lo_registra(caplog):
     with caplog.at_level(logging.ERROR, logger="docvet"):
@@ -156,34 +170,51 @@ def test_error_inesperado_da_mensaje_generico_y_lo_registra(caplog):
 ```python
 def test_transaccion_confirma_lo_hecho(contexto, propietario):
     with contexto.transaccion() as s:
-        crear_usuario(s, propietario, NuevoUsuario(username="ana", nombre="Ana", clave="clave-ana1"))
+        crear_usuario(
+            s, propietario, NuevoUsuario(username="ana", nombre="Ana", clave="clave-ana1")
+        )
     with contexto.transaccion() as s:
         assert autenticar(s, "ana", "clave-ana1").nombre == "Ana"
 
+
 def test_transaccion_revierte_si_falla(contexto, propietario):
     with pytest.raises(RuntimeError), contexto.transaccion() as s:
-        crear_usuario(s, propietario, NuevoUsuario(username="ana", nombre="Ana", clave="clave-ana1"))
+        crear_usuario(
+            s, propietario, NuevoUsuario(username="ana", nombre="Ana", clave="clave-ana1")
+        )
         raise RuntimeError
     with contexto.transaccion() as s, pytest.raises(CredencialesInvalidas):
         autenticar(s, "ana", "clave-ana1")
 
+
 def test_intentar_devuelve_hecho(contexto):
     assert contexto.intentar(None, lambda s: 42) == Hecho(42)
 
+
 def test_intentar_muestra_error_de_negocio(contexto, avisos):
-    def falla(s): raise OperacionNoPermitida("No podés darte de baja a vos mismo.")
+    def falla(s):
+        raise OperacionNoPermitida("No podés darte de baja a vos mismo.")
+
     assert contexto.intentar(None, falla) is None
     assert avisos.errores == ["No podés darte de baja a vos mismo."]
 
+
 def test_intentar_con_mostrar_no_usa_avisos(contexto, avisos):
     vistos = []
-    def falla(s): raise DatosInvalidos("Motivo vacío.")
+
+    def falla(s):
+        raise DatosInvalidos("Motivo vacío.")
+
     contexto.intentar(None, falla, mostrar=vistos.append)
     assert vistos == ["Motivo vacío."] and avisos.errores == []
 
+
 def test_intentar_error_inesperado_mensaje_generico_y_al_error(contexto, avisos):
     recibidos = []
-    def falla(s): raise RuntimeError("se cayó la base")
+
+    def falla(s):
+        raise RuntimeError("se cayó la base")
+
     assert contexto.intentar(None, falla, al_error=recibidos.append) is None
     assert avisos.errores == [MENSAJE_INESPERADO]
     assert isinstance(recibidos[0], RuntimeError)
@@ -232,35 +263,51 @@ def test_color_de_usuario_es_estable_y_cicla():
     assert len(PALETA) == 8
     assert color_de_usuario(3) == color_de_usuario(11) == PALETA[3]
 
-@pytest.mark.parametrize("prop,vet,esperado", [(True, True, "Propietario"), (False, True, "Veterinario"), (False, False, "Usuario")])
+
+@pytest.mark.parametrize(
+    "prop,vet,esperado",
+    [(True, True, "Propietario"), (False, True, "Veterinario"), (False, False, "Usuario")],
+)
 def test_rol_de(prop, vet, esperado):
     assert rol_de(Usuario(es_propietario=prop, es_veterinario=vet)) == esperado
+
 
 def test_hay_etiqueta_para_cada_permiso():
     assert set(ETIQUETAS_PERMISO) == set(Permiso)
 
+
 def test_clave_recuperacion_continuar_requiere_casilla(qtbot):
-    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV"); qtbot.addWidget(d)
+    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV")
+    qtbot.addWidget(d)
     assert d.etiqueta_clave.text() == "ABCD-EFGH-JKLM-NPQR-STUV"
     assert not d.boton_continuar.isEnabled()
     d.casilla_anotada.setChecked(True)
     assert d.boton_continuar.isEnabled()
 
+
 def test_clave_recuperacion_no_se_cierra_sin_casilla(qtbot):
-    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV"); qtbot.addWidget(d)
-    d.show(); d.reject()
+    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV")
+    qtbot.addWidget(d)
+    d.show()
+    d.reject()
     assert d.isVisible()
-    d.casilla_anotada.setChecked(True); d.reject()
+    d.casilla_anotada.setChecked(True)
+    d.reject()
     assert not d.isVisible()
 
+
 def test_clave_recuperacion_copiar(qtbot):
-    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV"); qtbot.addWidget(d)
+    d = ClaveRecuperacionDialogo("ABCD-EFGH-JKLM-NPQR-STUV")
+    qtbot.addWidget(d)
     d.boton_copiar.click()
     assert QGuiApplication.clipboard().text() == "ABCD-EFGH-JKLM-NPQR-STUV"
 
+
 def test_campos_clave_nueva(qtbot):
-    c = CamposClaveNueva(); qtbot.addWidget(c)
-    c.campo_clave.setText("clave-1234"); c.campo_repetir.setText("clave-1235")
+    c = CamposClaveNueva()
+    qtbot.addWidget(c)
+    c.campo_clave.setText("clave-1234")
+    c.campo_repetir.setText("clave-1235")
     assert not c.coinciden()
     c.campo_repetir.setText("clave-1234")
     assert c.coinciden() and c.clave() == "clave-1234"
@@ -299,33 +346,47 @@ def test_campos_clave_nueva(qtbot):
 
 ```python
 def _llenar(d, usuario="dueno", nombre="Dra. Vet", clave="clave-dueno", repetir=None):
-    d.campo_usuario.setText(usuario); d.campo_nombre.setText(nombre)
-    d.claves.campo_clave.setText(clave); d.claves.campo_repetir.setText(repetir or clave)
+    d.campo_usuario.setText(usuario)
+    d.campo_nombre.setText(nombre)
+    d.claves.campo_clave.setText(clave)
+    d.claves.campo_repetir.setText(repetir or clave)
+
 
 def test_crea_propietario_y_muestra_clave(qtbot, contexto, avisos):
-    d = PrimerArranqueDialogo(contexto); qtbot.addWidget(d)
-    _llenar(d); d.boton_crear.click()
+    d = PrimerArranqueDialogo(contexto)
+    qtbot.addWidget(d)
+    _llenar(d)
+    d.boton_crear.click()
     assert d.result() == QDialog.Accepted and d.usuario.es_propietario
     assert re.fullmatch(r"[A-Z0-9]{4}(-[A-Z0-9]{4}){4}", avisos.claves[0])
     with contexto.transaccion() as s:
         assert hay_usuarios(s)
 
+
 def test_claves_distintas_no_llama_al_servicio(qtbot, contexto):
-    d = PrimerArranqueDialogo(contexto); qtbot.addWidget(d)
-    _llenar(d, repetir="otra-clave"); d.boton_crear.click()
+    d = PrimerArranqueDialogo(contexto)
+    qtbot.addWidget(d)
+    _llenar(d, repetir="otra-clave")
+    d.boton_crear.click()
     assert d.mensaje.text() == MENSAJE_NO_COINCIDEN
     with contexto.transaccion() as s:
         assert not hay_usuarios(s)
 
+
 def test_datos_invalidos_muestra_mensajes_en_castellano(qtbot, contexto):
-    d = PrimerArranqueDialogo(contexto); qtbot.addWidget(d)
-    _llenar(d, usuario="A B", nombre="", clave="corta"); d.boton_crear.click()
+    d = PrimerArranqueDialogo(contexto)
+    qtbot.addWidget(d)
+    _llenar(d, usuario="A B", nombre="", clave="corta")
+    d.boton_crear.click()
     assert "Usuario: no tiene un formato válido." in d.mensaje.text()
     assert "Nombre: es obligatorio." in d.mensaje.text()
 
+
 def test_ya_realizado_desde_otra_pc(qtbot, contexto, avisos, propietario):
-    d = PrimerArranqueDialogo(contexto); qtbot.addWidget(d)
-    _llenar(d, usuario="otro"); d.boton_crear.click()
+    d = PrimerArranqueDialogo(contexto)
+    qtbot.addWidget(d)
+    _llenar(d, usuario="otro")
+    d.boton_crear.click()
     assert d.result() == QDialog.Rejected
     assert avisos.informes == ["Ya se creó el propietario desde otra PC. Iniciá sesión."]
 ```
@@ -360,36 +421,52 @@ def test_ya_realizado_desde_otra_pc(qtbot, contexto, avisos, propietario):
 
 ```python
 def test_login_correcto(qtbot, contexto, propietario):
-    d = LoginDialogo(contexto); qtbot.addWidget(d)
-    d.campo_usuario.setText("DUENO "); d.campo_clave.setText("clave-dueno"); d.boton_entrar.click()
+    d = LoginDialogo(contexto)
+    qtbot.addWidget(d)
+    d.campo_usuario.setText("DUENO ")
+    d.campo_clave.setText("clave-dueno")
+    d.boton_entrar.click()
     assert d.result() == QDialog.Accepted and d.usuario.id == propietario.id
 
+
 def test_login_incorrecto(qtbot, contexto, propietario):
-    d = LoginDialogo(contexto); qtbot.addWidget(d)
-    d.campo_usuario.setText("dueno"); d.campo_clave.setText("mala"); d.boton_entrar.click()
+    d = LoginDialogo(contexto)
+    qtbot.addWidget(d)
+    d.campo_usuario.setText("dueno")
+    d.campo_clave.setText("mala")
+    d.boton_entrar.click()
     assert d.usuario is None and d.mensaje.text() == "Usuario o contraseña incorrectos."
     assert d.campo_clave.text() == ""
 
+
 def test_olvide_abre_recuperacion(qtbot, contexto, monkeypatch):
-    d = LoginDialogo(contexto); qtbot.addWidget(d)
-    llamado = []; monkeypatch.setattr(d, "abrir_recuperacion", lambda: llamado.append(True))
+    d = LoginDialogo(contexto)
+    qtbot.addWidget(d)
+    llamado = []
+    monkeypatch.setattr(d, "abrir_recuperacion", lambda: llamado.append(True))
     d.boton_olvide.click()
     assert llamado == [True]
 
+
 def test_recuperar_acceso(qtbot, contexto, avisos, primer_arranque_ui):
-    d = RecuperarAccesoDialogo(contexto); qtbot.addWidget(d)
+    d = RecuperarAccesoDialogo(contexto)
+    qtbot.addWidget(d)
     d.campo_recuperacion.setText(primer_arranque_ui.clave_recuperacion.lower())
-    d.claves.campo_clave.setText("nueva-clave-1"); d.claves.campo_repetir.setText("nueva-clave-1")
+    d.claves.campo_clave.setText("nueva-clave-1")
+    d.claves.campo_repetir.setText("nueva-clave-1")
     d.boton_aceptar.click()
     assert d.result() == QDialog.Accepted
     assert avisos.claves and avisos.claves[0] != primer_arranque_ui.clave_recuperacion
     with contexto.transaccion() as s:
         autenticar(s, "dueno", "nueva-clave-1")
 
+
 def test_recuperar_con_clave_invalida(qtbot, contexto, propietario):
-    d = RecuperarAccesoDialogo(contexto); qtbot.addWidget(d)
+    d = RecuperarAccesoDialogo(contexto)
+    qtbot.addWidget(d)
     d.campo_recuperacion.setText("AAAA-AAAA-AAAA-AAAA-AAAA")
-    d.claves.campo_clave.setText("nueva-clave-1"); d.claves.campo_repetir.setText("nueva-clave-1")
+    d.claves.campo_clave.setText("nueva-clave-1")
+    d.claves.campo_repetir.setText("nueva-clave-1")
     d.boton_aceptar.click()
     assert d.mensaje.text() == "La clave de recuperación no es válida."
 ```
@@ -449,12 +526,18 @@ def test_recuperar_con_clave_invalida(qtbot, contexto, propietario):
 ```python
 @pytest.fixture
 def registro(contexto):
-    logins = []; vacio = []
-    r = RegistroVentanas(contexto, pedir_login=lambda p: logins.pop(0) if logins else None,
-                         al_quedar_vacio=lambda: vacio.append(True))
-    r.logins, r.vacio = logins, vacio   # para manipular desde los tests
+    logins = []
+    vacio = []
+    r = RegistroVentanas(
+        contexto,
+        pedir_login=lambda p: logins.pop(0) if logins else None,
+        al_quedar_vacio=lambda: vacio.append(True),
+    )
+    r.logins, r.vacio = logins, vacio  # para manipular desde los tests
     yield r
-    for v in r.ventanas(): v.cerrar_forzado()
+    for v in r.ventanas():
+        v.cerrar_forzado()
+
 
 def test_ventana_muestra_identidad(qtbot, registro, propietario):
     v = registro.abrir(propietario)
@@ -463,37 +546,51 @@ def test_ventana_muestra_identidad(qtbot, registro, propietario):
     assert color_de_usuario(propietario.id) in v.barra.styleSheet()
     assert v.accion_usuarios.isVisible()
 
+
 def test_empleado_no_ve_usuarios(qtbot, registro, empleado):
     assert not registro.abrir(empleado).accion_usuarios.isVisible()
 
+
 def test_dos_usuarios_dos_ventanas_mismo_usuario_reusa(qtbot, registro, propietario, empleado):
     v1 = registro.abrir(propietario)
-    registro.logins.append(empleado); registro.abrir_otra_sesion(v1)
-    registro.logins.append(propietario); registro.abrir_otra_sesion(v1)
+    registro.logins.append(empleado)
+    registro.abrir_otra_sesion(v1)
+    registro.logins.append(propietario)
+    registro.abrir_otra_sesion(v1)
     assert len(registro.ventanas()) == 2
+
 
 def test_cerrar_ultima_ventana_vuelve_al_login(qtbot, registro, propietario):
     registro.abrir(propietario).close()
     qtbot.waitUntil(lambda: registro.vacio == [True])
 
+
 def test_salir_no_vuelve_al_login(qtbot, registro, propietario, monkeypatch):
     monkeypatch.setattr(QApplication, "quit", lambda: None)
     registro.abrir(propietario)
     assert registro.salir() is True
-    qtbot.wait(10); assert registro.vacio == [] and registro.ventanas() == []
+    qtbot.wait(10)
+    assert registro.vacio == [] and registro.ventanas() == []
+
 
 def test_abrir_pestana_no_duplica(qtbot, registro, propietario):
-    v = registro.abrir(propietario); creadas = []
+    v = registro.abrir(propietario)
+    creadas = []
     crear = lambda: creadas.append(1) or QWidget()
-    v.abrir_pestana("x", "X", crear); v.abrir_pestana("x", "X", crear)
+    v.abrir_pestana("x", "X", crear)
+    v.abrir_pestana("x", "X", crear)
     assert v.pestanas.count() == 1 and creadas == [1]
+
 
 def test_cerrar_pestana_con_cambios_pregunta(qtbot, registro, propietario, avisos):
     v = registro.abrir(propietario)
     v.abrir_pestana("x", "Toby · Consulta nueva", lambda: PestanaFalsa(cambios=True))
     avisos.respuesta_confirmar = False
     assert v.cerrar_pestana(0) is False and v.pestanas.count() == 1
-    assert avisos.confirmaciones == ["«Toby · Consulta nueva» tiene cambios sin guardar. ¿Cerrarla igual?"]
+    assert avisos.confirmaciones == [
+        "«Toby · Consulta nueva» tiene cambios sin guardar. ¿Cerrarla igual?"
+    ]
+
 
 def test_cerrar_sesion_con_cambios_cancelada(qtbot, registro, propietario, avisos):
     v = registro.abrir(propietario)
@@ -502,22 +599,32 @@ def test_cerrar_sesion_con_cambios_cancelada(qtbot, registro, propietario, aviso
     v.close()
     assert v.isVisible() and registro.ventanas() == [v]
 
-def test_usuario_dado_de_baja_cierra_su_ventana(qtbot, contexto, registro, propietario, empleado, avisos):
+
+def test_usuario_dado_de_baja_cierra_su_ventana(
+    qtbot, contexto, registro, propietario, empleado, avisos
+):
     v = registro.abrir(empleado)
     v.abrir_pestana("x", "Toby · Consulta nueva", lambda: PestanaFalsa(cambios=True))
     with contexto.transaccion() as s:
         dar_de_baja(s, propietario, empleado.id)
     assert v.verificar_usuario() is False
-    assert avisos.informes == ["Tu usuario fue dado de baja. Se cerró tu sesión. "
-                               "No se guardaron los cambios de: Toby · Consulta nueva."]
+    assert avisos.informes == [
+        "Tu usuario fue dado de baja. Se cerró tu sesión. "
+        "No se guardaron los cambios de: Toby · Consulta nueva."
+    ]
     assert registro.ventanas() == []
 
+
 def test_permiso_denegado_refresca_el_actor(qtbot, contexto, registro, propietario, empleado):
-    v = registro.abrir(empleado); senales = []
+    v = registro.abrir(empleado)
+    senales = []
     v.actor_actualizado.connect(lambda: senales.append(1))
     with contexto.transaccion() as s:
         asignar_permisos(s, propietario, empleado.id, [Permiso.CLIENTES_EDITAR])
-    def falla(s): raise PermisoDenegado("x")
+
+    def falla(s):
+        raise PermisoDenegado("x")
+
     v.intentar(falla)
     assert senales == [1] and tiene_permiso(v.actor, Permiso.CLIENTES_EDITAR)
 ```
@@ -558,33 +665,49 @@ def test_permiso_denegado_refresca_el_actor(qtbot, contexto, registro, propietar
 ```python
 def test_empleado_solo_ve_cambiar_clave(qtbot, registro, empleado):
     d = MiCuentaDialogo(registro.abrir(empleado))
-    assert not d.grupo_clave.isHidden() and d.grupo_regenerar.isHidden() and d.grupo_recuperacion.isHidden()
+    assert (
+        not d.grupo_clave.isHidden()
+        and d.grupo_regenerar.isHidden()
+        and d.grupo_recuperacion.isHidden()
+    )
+
 
 def test_cambiar_clave_propia(qtbot, contexto, registro, empleado, avisos):
     d = MiCuentaDialogo(registro.abrir(empleado))
     d.campo_actual.setText("clave-empleado")
-    d.claves_nuevas.campo_clave.setText("nueva-clave-1"); d.claves_nuevas.campo_repetir.setText("nueva-clave-1")
+    d.claves_nuevas.campo_clave.setText("nueva-clave-1")
+    d.claves_nuevas.campo_repetir.setText("nueva-clave-1")
     d.boton_cambiar.click()
     assert avisos.informes == ["Tu contraseña se cambió."]
     with contexto.transaccion() as s:
         autenticar(s, "empleado", "nueva-clave-1")
 
+
 def test_clave_actual_incorrecta(qtbot, registro, empleado):
     d = MiCuentaDialogo(registro.abrir(empleado))
     d.campo_actual.setText("mala")
-    d.claves_nuevas.campo_clave.setText("nueva-clave-1"); d.claves_nuevas.campo_repetir.setText("nueva-clave-1")
+    d.claves_nuevas.campo_clave.setText("nueva-clave-1")
+    d.claves_nuevas.campo_repetir.setText("nueva-clave-1")
     d.boton_cambiar.click()
-    assert d.grupo_clave.findChild(QLabel, "mensaje").text() == "La contraseña actual es incorrecta."
+    assert (
+        d.grupo_clave.findChild(QLabel, "mensaje").text() == "La contraseña actual es incorrecta."
+    )
+
 
 def test_propietario_regenera_clave(qtbot, registro, propietario, avisos, primer_arranque_ui):
     d = MiCuentaDialogo(registro.abrir(propietario))
-    d.campo_actual_regenerar.setText("clave-dueno"); d.boton_regenerar.click()
+    d.campo_actual_regenerar.setText("clave-dueno")
+    d.boton_regenerar.click()
     assert len(avisos.claves) == 1 and avisos.claves[0] != primer_arranque_ui.clave_recuperacion
 
-def test_propietario_cambia_con_recuperacion(qtbot, contexto, registro, propietario, avisos, primer_arranque_ui):
+
+def test_propietario_cambia_con_recuperacion(
+    qtbot, contexto, registro, propietario, avisos, primer_arranque_ui
+):
     d = MiCuentaDialogo(registro.abrir(propietario))
     d.campo_recuperacion.setText(primer_arranque_ui.clave_recuperacion)
-    d.claves_recuperacion.campo_clave.setText("otra-clave-9"); d.claves_recuperacion.campo_repetir.setText("otra-clave-9")
+    d.claves_recuperacion.campo_clave.setText("otra-clave-9")
+    d.claves_recuperacion.campo_repetir.setText("otra-clave-9")
     d.boton_cambiar_recuperacion.click()
     assert len(avisos.claves) == 1
     with contexto.transaccion() as s:
@@ -641,8 +764,10 @@ def test_propietario_cambia_con_recuperacion(qtbot, contexto, registro, propieta
 
 ```python
 def _pestana(qtbot, registro, propietario):
-    v = registro.abrir(propietario); v.accion_usuarios.trigger()
+    v = registro.abrir(propietario)
+    v.accion_usuarios.trigger()
     return v.pestanas.currentWidget()
+
 
 def test_lista_usuarios(qtbot, registro, propietario, empleado):
     p = _pestana(qtbot, registro, propietario)
@@ -650,41 +775,59 @@ def test_lista_usuarios(qtbot, registro, propietario, empleado):
     filas = {p.tabla.item(i, 0).text(): i for i in range(2)}
     assert p.tabla.item(filas["dueno"], 5).text() == "Todos"
 
+
 def test_no_puede_darse_de_baja_a_si_mismo(qtbot, registro, propietario, empleado):
-    p = _pestana(qtbot, registro, propietario); p.seleccionar(propietario.id)
+    p = _pestana(qtbot, registro, propietario)
+    p.seleccionar(propietario.id)
     assert not p.boton_baja.isEnabled()
 
+
 def test_dar_de_baja_y_reactivar(qtbot, registro, propietario, empleado, avisos):
-    p = _pestana(qtbot, registro, propietario); p.seleccionar(empleado.id)
+    p = _pestana(qtbot, registro, propietario)
+    p.seleccionar(empleado.id)
     p.boton_baja.click()
-    assert avisos.confirmaciones == ["¿Dar de baja a Juan Gómez? No va a poder entrar hasta que lo reactives."]
+    assert avisos.confirmaciones == [
+        "¿Dar de baja a Juan Gómez? No va a poder entrar hasta que lo reactives."
+    ]
     assert p.usuario_seleccionado().activo is False and p.boton_reactivar.isEnabled()
     p.boton_reactivar.click()
     assert p.usuario_seleccionado().activo is True
 
+
 def test_nuevo_usuario_duplicado(qtbot, registro, propietario, empleado):
     d = NuevoUsuarioDialogo(registro.abrir(propietario))
-    d.campo_usuario.setText("empleado"); d.campo_nombre.setText("Otro")
-    d.claves.campo_clave.setText("clave-otro1"); d.claves.campo_repetir.setText("clave-otro1")
+    d.campo_usuario.setText("empleado")
+    d.campo_nombre.setText("Otro")
+    d.claves.campo_clave.setText("clave-otro1")
+    d.claves.campo_repetir.setText("clave-otro1")
     d.boton_crear.click()
     assert d.mensaje.text() == "Ya existe un usuario 'empleado'."
+
 
 def test_editar_permisos_y_veterinario(qtbot, contexto, registro, propietario, empleado):
     d = EditarUsuarioDialogo(registro.abrir(propietario), empleado.id)
     d.casillas[Permiso.CLINICA_EDITAR].setChecked(True)
-    d.casilla_veterinario.setChecked(True); d.campo_matricula.setText("MP 1234")
+    d.casilla_veterinario.setChecked(True)
+    d.campo_matricula.setText("MP 1234")
     d.boton_guardar.click()
     with contexto.transaccion() as s:
         u = actor_vigente(s, empleado)
-        assert tiene_permiso(u, Permiso.CLINICA_EDITAR) and u.es_veterinario and u.matricula == "MP 1234"
+        assert (
+            tiene_permiso(u, Permiso.CLINICA_EDITAR)
+            and u.es_veterinario
+            and u.matricula == "MP 1234"
+        )
+
 
 def test_propietario_permisos_deshabilitados(qtbot, registro, propietario):
     d = EditarUsuarioDialogo(registro.abrir(propietario), propietario.id)
     assert all(c.isChecked() and not c.isEnabled() for c in d.casillas.values())
 
+
 def test_resetear_clave(qtbot, contexto, registro, propietario, empleado, avisos):
     d = ResetearClaveDialogo(registro.abrir(propietario), empleado.id)
-    d.claves.campo_clave.setText("reseteada-1"); d.claves.campo_repetir.setText("reseteada-1")
+    d.claves.campo_clave.setText("reseteada-1")
+    d.claves.campo_repetir.setText("reseteada-1")
     d.boton_resetear.click()
     assert avisos.informes == ["Contraseña reseteada. Pasale la nueva a Juan Gómez."]
     with contexto.transaccion() as s:
@@ -732,22 +875,27 @@ def test_resetear_clave(qtbot, contexto, registro, propietario, empleado, avisos
 def test_verificar_base_ok(engine):
     verificar_base(engine)
 
+
 def test_verificar_base_sin_conexion(test_database_url):
     url = make_url(test_database_url).set(database="docvet_no_existe_test")
     with pytest.raises(ErrorDeArranque, match="No se pudo conectar"):
         verificar_base(crear_engine(url.render_as_string(hide_password=False)))
 
+
 def test_verificar_base_sin_tablas(engine):
     with engine.connect() as c:
-        t = c.begin(); c.execute(text("ALTER TABLE usuario RENAME TO usuario_x"))
+        t = c.begin()
+        c.execute(text("ALTER TABLE usuario RENAME TO usuario_x"))
         try:
             with pytest.raises(ErrorDeArranque, match="alembic upgrade head"):
                 verificar_base(c)
         finally:
             t.rollback()
 
+
 def test_primer_arranque_segun_haya_usuarios(contexto, propietario):
     assert hay_que_hacer_primer_arranque(contexto) is False
+
 
 def test_primer_arranque_sin_usuarios(contexto):
     assert hay_que_hacer_primer_arranque(contexto) is True

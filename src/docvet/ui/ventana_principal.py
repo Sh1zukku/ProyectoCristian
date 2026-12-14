@@ -45,6 +45,7 @@ class VentanaPrincipal(QMainWindow):
         self.actor = actor
         self._forzado = False
         self._cerrada = False
+        self._verificando = False
         self._claves: dict[str, QWidget] = {}
 
         self.barra = QLabel()
@@ -155,10 +156,22 @@ class VentanaPrincipal(QMainWindow):
 
         return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=al_error)
 
-    def verificar_usuario(self) -> bool:
-        """Relee el usuario. Si lo dieron de baja, avisa y cierra la ventana."""
-        if self._cerrada:
-            return False
+    def verificar_usuario(self, *, silencioso: bool = False) -> bool:
+        """Relee el usuario. Si lo dieron de baja, avisa y cierra la ventana.
+
+        ``silencioso``: si no se puede leer (por ejemplo, la base está caída), no
+        muestra el error; solo queda en el log. Lo usa la verificación al activarse
+        la ventana: un modal la reactivaría al cerrarse y el error se repetiría.
+        """
+        if self._cerrada or self._verificando:
+            return not self._cerrada
+        self._verificando = True
+        try:
+            return self._verificar_usuario(silencioso)
+        finally:
+            self._verificando = False
+
+    def _verificar_usuario(self, silencioso: bool) -> bool:
 
         def leer(session: Session) -> Usuario | None:
             try:
@@ -166,8 +179,9 @@ class VentanaPrincipal(QMainWindow):
             except PermisoDenegado:  # el usuario ya no existe
                 return None
 
-        hecho = self.contexto.intentar(self, leer)
-        if hecho is None:  # no se pudo leer; el error ya se mostró
+        mostrar = (lambda _mensaje: None) if silencioso else None
+        hecho = self.contexto.intentar(self, leer, mostrar=mostrar)
+        if hecho is None:  # no se pudo leer; el error ya se mostró o se registró
             return True
         vigente = hecho.valor
         if vigente is None or not vigente.activo:
@@ -193,7 +207,7 @@ class VentanaPrincipal(QMainWindow):
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
-            self.verificar_usuario()
+            self.verificar_usuario(silencioso=True)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         pendientes = self.titulos_con_cambios()
