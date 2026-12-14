@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from docvet.auth.permisos import Permiso
 from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
 from docvet.models.cliente import Cliente
+from docvet.models.estudios import TipoEstudio
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.sanidad import TipoDesparasitacion
 from docvet.models.usuario import Usuario
@@ -18,9 +19,11 @@ from docvet.services.esquemas import (
     DatosAntirrabica,
     DatosConsulta,
     DatosDesparasitacion,
+    DatosEstudio,
     DatosPaciente,
     DatosVacuna,
 )
+from docvet.services.estudios import anular_estudio, registrar_estudio
 from docvet.services.pacientes import (
     crear_paciente,
     dar_de_baja_paciente,
@@ -498,6 +501,44 @@ def test_editar_paciente_nacimiento_posterior_a_una_consulta_lanza_datos_invalid
     db_session: Session, propietario: Usuario, paciente: Paciente
 ) -> None:
     _consultar(db_session, propietario, paciente, date(2021, 1, 10))
+    datos = FIRULAIS.model_copy(update={"fecha_nacimiento": date(2021, 2, 1)})
+
+    with pytest.raises(DatosInvalidos, match="anteriores a la fecha de nacimiento"):
+        editar_paciente(db_session, propietario, paciente.id, datos)
+
+
+# --- Coherencia con los estudios ---
+
+
+def _estudiar(session: Session, actor: Usuario, paciente: Paciente, fecha: date):
+    datos = DatosEstudio(tipo=TipoEstudio.LABORATORIO, fecha=fecha, descripcion="Hemograma")
+    return registrar_estudio(session, actor, paciente.id, datos)
+
+
+def test_marcar_fallecido_antes_de_un_estudio_lanza_operacion_no_permitida(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _estudiar(db_session, propietario, paciente, date(2026, 12, 5))
+
+    with pytest.raises(OperacionNoPermitida, match="posteriores a la fecha de fallecimiento"):
+        marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+
+def test_marcar_fallecido_antes_de_un_estudio_anulado_esta_permitido(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    estudio = _estudiar(db_session, propietario, paciente, date(2026, 12, 5))
+    anular_estudio(db_session, propietario, estudio.id, "Paciente equivocado")
+
+    fallecido = marcar_fallecido(db_session, propietario, paciente.id, fecha=date(2026, 12, 1))
+
+    assert fallecido.fallecido is True
+
+
+def test_editar_paciente_nacimiento_posterior_a_un_estudio_lanza_datos_invalidos(
+    db_session: Session, propietario: Usuario, paciente: Paciente
+) -> None:
+    _estudiar(db_session, propietario, paciente, date(2021, 1, 10))
     datos = FIRULAIS.model_copy(update={"fecha_nacimiento": date(2021, 2, 1)})
 
     with pytest.raises(DatosInvalidos, match="anteriores a la fecha de nacimiento"):

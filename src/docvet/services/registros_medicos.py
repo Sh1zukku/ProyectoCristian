@@ -1,5 +1,5 @@
 """Reglas comunes a todos los registros médicos de un paciente (sanidad,
-consultas y, más adelante, estudios).
+consultas y estudios).
 
 - Solo se cargan registros en pacientes activos, con una fecha dentro de la vida
   del animal (desde el nacimiento real, si está cargado, hasta el fallecimiento
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from docvet.db.mixins import AnuladoMixin
 from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida
 from docvet.models.clinica import Consulta
+from docvet.models.estudios import Estudio
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Antirrabica, Desparasitacion, Vacuna
 from docvet.models.usuario import Usuario
@@ -28,6 +29,7 @@ _REGISTROS = [
     (Antirrabica, Antirrabica.fecha_administracion),
     (Desparasitacion, Desparasitacion.fecha_administracion),
     (Consulta, Consulta.fecha_consulta),
+    (Estudio, Estudio.fecha),
 ]
 
 
@@ -37,13 +39,19 @@ def paciente_para_cargar(session: Session, paciente_id: int) -> Paciente:
     El bloqueo dura hasta el fin de la transacción: así, con varios puestos, la
     carga no se cruza con un fallecimiento o una fecha de nacimiento en curso.
     """
-    paciente = session.get(Paciente, paciente_id, with_for_update=True)
-    if paciente is None:
-        raise NoEncontrado(f"No existe el paciente {paciente_id}.")
+    paciente = bloquear_paciente(session, paciente_id)
     if not paciente.activo:
         raise OperacionNoPermitida(
             "El paciente está dado de baja: reactivalo para cargarle registros."
         )
+    return paciente
+
+
+def bloquear_paciente(session: Session, paciente_id: int) -> Paciente:
+    """El paciente con su fila bloqueada hasta el fin de la transacción, esté activo o no."""
+    paciente = session.get(Paciente, paciente_id, with_for_update=True)
+    if paciente is None:
+        raise NoEncontrado(f"No existe el paciente {paciente_id}.")
     return paciente
 
 
