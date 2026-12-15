@@ -1,12 +1,14 @@
 """Colores por usuario, roles, permisos y textos de clientes y animales."""
 
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 
 from docvet.auth.permisos import Permiso
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente, Sexo
+from docvet.models.sanidad import Vacuna
 from docvet.models.usuario import Usuario
 from docvet.services.edad import Edad
 from docvet.ui.presentacion import (
@@ -16,9 +18,12 @@ from docvet.ui.presentacion import (
     describir_edad,
     describir_sexo,
     estado_paciente,
+    formatear_decimal,
     formatear_fecha,
     nombre_cliente,
+    resumir,
     rol_de,
+    texto_anulacion,
 )
 
 
@@ -95,3 +100,24 @@ def test_estado_paciente():
     assert estado_paciente(paciente) == "FALLECIDO (12/12/2026) · DADO DE BAJA"
     paciente.activo = True
     assert estado_paciente(paciente) == "FALLECIDO (12/12/2026)"
+
+
+@pytest.mark.parametrize(
+    ("valor", "texto"), [("12.500", "12,5"), ("10", "10"), ("100", "100"), ("0.0", "0")]
+)
+def test_formatear_decimal(valor: str, texto: str):
+    assert formatear_decimal(Decimal(valor)) == texto
+
+
+def test_resumir():
+    assert resumir("Vómitos\ndesde ayer") == "Vómitos…"
+    assert resumir("a" * 81) == "a" * 79 + "…"
+    assert resumir("a" * 80) == "a" * 80
+    assert resumir("Control") == "Control"
+
+
+def test_texto_anulacion():
+    momento = datetime(2026, 12, 12, 15, 0, tzinfo=UTC)
+    anulada = Vacuna(anulado=True, motivo_anulacion="Lote equivocado", anulado_at=momento)
+    assert texto_anulacion(anulada) == "Anulado el 12/12/2026: Lote equivocado"
+    assert texto_anulacion(Vacuna(anulado=False)) == ""
