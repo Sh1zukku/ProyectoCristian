@@ -268,7 +268,7 @@ def test_editar_guarda_y_avisa_a_la_ventana(qtbot, contexto, ventana, propietari
     - Atributos: `campo_fecha` (un `QDateEdit` con valor y máximo hoy), `mensaje` y `boton_guardar` ("Marcar fallecido").
     - Guardar llama a `marcar_fallecido(s, actor, paciente_id, True, fecha)` y después emite `datos_modificados` y llama a `accept()`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_nuevo_animal_con_fecha_de_nacimiento(qtbot, contexto, ventana, propietario, cliente):
@@ -331,10 +331,10 @@ def test_fallecimiento_antes_del_nacimiento_muestra_el_error(qtbot, ventana, pro
     # fecha 2019-01-01 → mensaje "La fecha de fallecimiento es anterior al nacimiento."
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError`).
-- [ ] **Step 3: Implement** los dos diálogos. `QDate` se convierte con `campo.date().toPython()`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: diálogos de animal y de fallecimiento"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError`).
+- [x] **Step 3: Implement** los dos diálogos. `QDate` se convierte con `campo.date().toPython()`.
+- [x] **Step 4: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: diálogos de animal y de fallecimiento"`
 
 ---
 
