@@ -1,6 +1,8 @@
 """Arranque de la app: verificación de la base y elección de la primera pantalla."""
 
+import logging
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,12 +12,15 @@ from sqlalchemy.engine import make_url
 from docvet.app import (
     ErrorDeArranque,
     cargar_entorno,
+    crear_excepthook,
     hay_que_hacer_primer_arranque,
     verificar_base,
 )
 from docvet.db.sesion import crear_engine
 from docvet.models.usuario import Usuario
 from docvet.ui.contexto import ContextoApp
+from docvet.ui.errores import MENSAJE_INESPERADO
+from tests.ui.soporte import AvisosFalsos
 
 
 def test_verificar_base_ok(engine: Engine):
@@ -67,3 +72,42 @@ def test_cargar_entorno_lee_el_env_sin_pisar_lo_definido(
 
 def test_cargar_entorno_sin_archivo_no_falla(tmp_path: Path):
     cargar_entorno(tmp_path)
+
+
+def test_excepthook_registra_y_muestra_el_mensaje_generico(caplog: pytest.LogCaptureFixture):
+    avisos = AvisosFalsos()
+    gancho = crear_excepthook(avisos)
+    try:
+        raise RuntimeError("detalle interno")
+    except RuntimeError as e:
+        with caplog.at_level(logging.ERROR, logger="docvet"):
+            gancho(type(e), e, e.__traceback__)
+    assert avisos.errores == [MENSAJE_INESPERADO]
+    assert "detalle interno" in caplog.text
+
+
+def test_excepthook_no_encadena_avisos(caplog: pytest.LogCaptureFixture):
+    """Un error que se repite mientras el aviso está abierto solo va al log."""
+    avisos = AvisosFalsos()
+    gancho = crear_excepthook(avisos)
+
+    def mostrar(parent: object, texto: str) -> None:
+        avisos.errores.append(texto)
+        segundo = ValueError("segundo error")
+        gancho(ValueError, segundo, None)
+
+    avisos.error = mostrar  # type: ignore[method-assign]
+    with caplog.at_level(logging.ERROR, logger="docvet"):
+        gancho(RuntimeError, RuntimeError("primero"), None)
+        assert len(avisos.errores) == 1
+        assert "segundo error" in caplog.text
+        gancho(RuntimeError, RuntimeError("otro, más tarde"), None)
+    assert len(avisos.errores) == 2
+
+
+def test_excepthook_deja_pasar_ctrl_c(monkeypatch: pytest.MonkeyPatch):
+    recibidos: list[type[BaseException]] = []
+    monkeypatch.setattr(sys, "__excepthook__", lambda tipo, valor, traza: recibidos.append(tipo))
+    avisos = AvisosFalsos()
+    crear_excepthook(avisos)(KeyboardInterrupt, KeyboardInterrupt(), None)
+    assert recibidos == [KeyboardInterrupt] and avisos.errores == []

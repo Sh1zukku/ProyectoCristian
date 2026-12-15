@@ -8,7 +8,9 @@
 
 import logging
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from types import TracebackType
 
 from dotenv import load_dotenv
 from PySide6.QtCore import QStandardPaths
@@ -22,6 +24,7 @@ from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import hay_usuarios
 from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
+from docvet.ui.errores import MENSAJE_INESPERADO
 from docvet.ui.login import LoginDialogo
 from docvet.ui.primer_arranque import PrimerArranqueDialogo
 from docvet.ui.ventana_principal import VentanaPrincipal
@@ -84,6 +87,32 @@ def _configurar_log() -> None:
     )
 
 
+def crear_excepthook(
+    avisos: Avisos,
+) -> Callable[[type[BaseException], BaseException, TracebackType | None], None]:
+    """Para los errores que nadie atrapó (por ejemplo, dentro de un slot de Qt):
+    van al log y se muestra el mensaje genérico. Sin esto solo irían a la consola."""
+    mostrando = False
+
+    def gancho(
+        tipo: type[BaseException], valor: BaseException, traza: TracebackType | None
+    ) -> None:
+        nonlocal mostrando
+        if issubclass(tipo, KeyboardInterrupt):
+            sys.__excepthook__(tipo, valor, traza)
+            return
+        logging.getLogger("docvet").error("Error no capturado", exc_info=(tipo, valor, traza))
+        if mostrando:  # el error se repite con el aviso abierto: no encadenar cuadros
+            return
+        mostrando = True
+        try:
+            avisos.error(None, MENSAJE_INESPERADO)
+        finally:
+            mostrando = False
+
+    return gancho
+
+
 def main(argv: list[str] | None = None) -> int:
     app = QApplication.instance() or QApplication(sys.argv if argv is None else argv)
     assert isinstance(app, QApplication)
@@ -93,9 +122,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setQuitOnLastWindowClosed(False)
     _configurar_log()
     cargar_entorno(Path.cwd())
+    avisos = AvisosQt()
+    sys.excepthook = crear_excepthook(avisos)
 
     try:
-        contexto = preparar_contexto(load_settings(), AvisosQt())
+        contexto = preparar_contexto(load_settings(), avisos)
     except (ConfigError, ErrorDeArranque) as error:
         QMessageBox.critical(None, "DocVet", str(error))
         return 1

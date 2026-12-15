@@ -188,6 +188,13 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
        - Los botones se refrescan con la señal `actor_actualizado`, que también se emite al cambiar de usuario.
        - Los modales pasan por `contexto.avisos`, que los tests reemplazan con `AvisosFalsos`.
      - La app lee el `.env` de la carpeta desde donde se ejecuta, como las migraciones.
+   - **7b completada (2026-12-15):** buscador, fichas del cliente y del animal en pestañas, alta, edición, baja, reactivación y fallecimiento. Plan en `docs/superpowers/plans/2026-12-14-fase-7b-buscador-y-fichas.md`.
+     - Piezas para la 7c:
+       - Las secciones de `FichaAnimal.secciones` son provisorias: se reemplazan por Sanidad, Historia clínica y Estudios.
+       - Las fichas heredan de `Ficha` (`ui/ficha.py`). `leer` trae todo lo que se muestra, `mostrar` actualiza la pantalla y `puede(permiso)` decide qué botones se ven.
+       - Las recargas automáticas muestran los errores en la etiqueta `estado`, nunca en un modal.
+       - Toda acción que guarda emite `sesion.datos_modificados` (`Ficha.ejecutar` ya lo hace). Con esa señal se recargan las fichas y el buscador.
+       - Los datos cargados se muestran como texto plano (`etiqueta_valor`), y en títulos y botones se usa `sin_atajo`.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
 ## Estrategia de tests

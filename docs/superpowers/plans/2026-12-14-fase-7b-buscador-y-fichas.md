@@ -745,7 +745,7 @@ Es el pendiente menor de la 7a: hoy, una excepción dentro de un slot de Qt va a
   - Para cualquier otra excepción, la registra con `logging.getLogger("docvet").error("Error no capturado", exc_info=(tipo, valor, traza))` y muestra `avisos.error(None, MENSAJE_INESPERADO)`.
   - `main()` lo instala con `sys.excepthook = crear_excepthook(avisos)` después de crear los `AvisosQt`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```python
 def test_excepthook_registra_y_muestra_el_mensaje_generico(caplog):
@@ -760,12 +760,12 @@ def test_excepthook_registra_y_muestra_el_mensaje_generico(caplog):
     assert "detalle interno" in caplog.text
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: FAIL (`ImportError: crear_excepthook`).
-- [ ] **Step 3: Implement** `crear_excepthook` e instalarlo en `main()`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: PASS.
-- [ ] **Step 5: Update** `docs/PLAN.md`. Bajo la línea "7a completada", agregar:
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: FAIL (`ImportError: crear_excepthook`).
+- [x] **Step 3: Implement** `crear_excepthook` e instalarlo en `main()`.
+- [x] **Step 4: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: PASS.
+- [x] **Step 5: Update** `docs/PLAN.md`. Bajo la línea "7a completada", agregar:
   - "**7b completada (fecha):** buscador, fichas del cliente y del animal en pestañas, alta, edición, baja, reactivación y fallecimiento. Plan en `docs/superpowers/plans/2026-12-14-fase-7b-buscador-y-fichas.md`."
   - Una nota para la 7c: las secciones de `FichaAnimal.secciones` se reemplazan por las reales. Las recargas automáticas usan la etiqueta `estado` y no modales, y las acciones emiten `sesion.datos_modificados`.
-- [ ] **Step 6: Verify** con `uv run pytest` (toda la suite), `uv run ruff check` y `uv run ruff format --check`. Expected: todo en verde.
-- [ ] **Step 7: Smoke test:** con la base de desarrollo, `uv run python -m docvet` arranca sin errores en la consola. Hacer clics no es parte de esta tarea: la prueba manual le toca al usuario.
-- [ ] **Step 8: Commit** `git commit -m "Fase 7b: errores no capturados y avance en el plan"`
+- [x] **Step 6: Verify** con `uv run pytest` (toda la suite), `uv run ruff check` y `uv run ruff format --check`. Expected: todo en verde.
+- [x] **Step 7: Smoke test:** con la base de desarrollo, `uv run python -m docvet` arranca sin errores en la consola. Hacer clics no es parte de esta tarea: la prueba manual le toca al usuario.
+- [x] **Step 8: Commit** `git commit -m "Fase 7b: errores no capturados y avance en el plan"`
