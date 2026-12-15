@@ -1,5 +1,6 @@
 """Administración de usuarios (solo el propietario)."""
 
+import pytest
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -18,7 +19,7 @@ from docvet.ui.usuarios import (
 )
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN
 from tests.ui.conftest import VentanaDePrueba
-from tests.ui.soporte import AvisosFalsos
+from tests.ui.soporte import AvisosFalsos, base_caida
 
 
 def _pestana(ventana: VentanaDePrueba, propietario: Usuario) -> UsuariosPestana:
@@ -239,3 +240,27 @@ def test_resetear_clave_corta(
     d.claves.campo_repetir.setText("corta")
     d.boton_resetear.click()
     assert d.mensaje.text() == "La contraseña: tiene que tener al menos 8 caracteres."
+
+
+def test_recarga_automatica_con_la_base_caida_no_abre_modales(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    empleado: Usuario,
+    avisos: AvisosFalsos,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    sesion = ventana.abrir(propietario)
+    sesion.abrir_usuarios()
+    pestana = sesion.pestanas.currentWidget()
+    assert isinstance(pestana, UsuariosPestana)
+    ventana.abrir(empleado)
+    with monkeypatch.context() as m:
+        m.setattr(contexto, "fabrica", base_caida)
+        ventana.pestanas_usuarios.setCurrentWidget(sesion)
+    assert avisos.errores == []
+    assert pestana.estado.text().startswith("No se pudo actualizar:")
+    assert pestana.tabla.rowCount() == 2  # queda lo que había
+    pestana.recargar()  # volvió la base
+    assert pestana.estado.text() == ""

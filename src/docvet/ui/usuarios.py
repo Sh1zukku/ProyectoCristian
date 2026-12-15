@@ -67,6 +67,8 @@ class UsuariosPestana(QWidget):
         super().__init__()
         self.sesion = sesion
         self._usuarios: list[Usuario] = []
+        # La lista también se recarga sola: si falla, el error va acá y no a un modal.
+        self.estado = etiqueta_mensaje()
 
         self.tabla = QTableWidget(0, len(_COLUMNAS))
         self.tabla.setHorizontalHeaderLabels(_COLUMNAS)
@@ -103,6 +105,7 @@ class UsuariosPestana(QWidget):
         botones.addStretch()
 
         disposicion = QVBoxLayout(self)
+        disposicion.addWidget(self.estado)
         disposicion.addLayout(botones)
         disposicion.addWidget(self.tabla)
 
@@ -113,9 +116,12 @@ class UsuariosPestana(QWidget):
     def recargar(self) -> None:
         seleccionado = self.usuario_seleccionado()
         actor = self.sesion.actor
-        hecho = self.sesion.intentar(lambda s: listar_usuarios(s, actor))
+        hecho = self.sesion.intentar(
+            lambda s: listar_usuarios(s, actor), mostrar=self._mostrar_estado
+        )
         if hecho is None:
             return
+        self.estado.clear()
         self._usuarios = hecho.valor
         self.tabla.setRowCount(len(self._usuarios))
         for fila, usuario in enumerate(self._usuarios):
@@ -135,6 +141,9 @@ class UsuariosPestana(QWidget):
         if seleccionado is not None:
             self.seleccionar(seleccionado.id)
         self._actualizar_botones()
+
+    def _mostrar_estado(self, mensaje: str) -> None:
+        self.estado.setText(f"No se pudo actualizar: {mensaje}")
 
     def seleccionar(self, usuario_id: int) -> None:
         for fila, usuario in enumerate(self._usuarios):

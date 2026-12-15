@@ -9,7 +9,8 @@ from pytestqt.qtbot import QtBot
 
 from docvet.auth.permisos import Permiso
 from docvet.models.usuario import Usuario
-from docvet.services.usuarios import asignar_permisos, dar_de_baja
+from docvet.services.esquemas import NuevoUsuario
+from docvet.services.usuarios import asignar_permisos, crear_usuario, dar_de_baja
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario
@@ -311,3 +312,14 @@ def test_cada_pestana_lleva_el_color_de_su_usuario(
     barra: QTabBar = ventana.pestanas_usuarios.tabBar()
     colores = [barra.tabIcon(i).pixmap(12, 12).toImage().pixelColor(6, 6).name() for i in range(2)]
     assert colores == [color_de_usuario(propietario.id), color_de_usuario(empleado.id)]
+
+
+def test_el_ampersand_del_nombre_se_ve_en_la_pestana(
+    qtbot: QtBot, contexto: ContextoApp, ventana: VentanaDePrueba, propietario: Usuario
+):
+    with contexto.transaccion() as s:
+        datos = NuevoUsuario(username="ana", nombre="Ana & Luis", clave="clave-larga")
+        usuario = crear_usuario(s, propietario, datos)
+    ventana.abrir(usuario)
+    assert ventana.pestanas_usuarios.tabText(0) == "Ana && Luis"  # «&&» se ve como «&»
+    assert ventana.windowTitle() == "DocVet — Ana & Luis"

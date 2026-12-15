@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget, QWidget
 
 from docvet.models.usuario import Usuario
 from docvet.ui.contexto import ContextoApp
-from docvet.ui.presentacion import color_de_usuario
+from docvet.ui.presentacion import color_de_usuario, sin_atajo
 from docvet.ui.sesion_usuario import SesionUsuario
 
 _LADO_ICONO = 12
@@ -101,7 +101,7 @@ class VentanaPrincipal(QMainWindow):
         sesion.terminada.connect(lambda: self._quitar(sesion))
         sesion.actor_actualizado.connect(self._mostrar_identidad)
         self.pestanas_usuarios.addTab(
-            sesion, _icono_de_color(color_de_usuario(usuario.id)), usuario.nombre
+            sesion, _icono_de_color(color_de_usuario(usuario.id)), sin_atajo(usuario.nombre)
         )
         return sesion
 
@@ -148,7 +148,7 @@ class VentanaPrincipal(QMainWindow):
 
     def _mostrar_identidad(self) -> None:
         for indice, sesion in enumerate(self.sesiones()):
-            self.pestanas_usuarios.setTabText(indice, sesion.actor.nombre)
+            self.pestanas_usuarios.setTabText(indice, sin_atajo(sesion.actor.nombre))
         actual = self.sesion_actual()
         if actual is not None:
             self.setWindowTitle(f"DocVet — {actual.actor.nombre}")
