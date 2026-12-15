@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 from sqlalchemy.orm import Session
 
-from docvet.auth.permisos import Permiso, tiene_permiso
+from docvet.auth.permisos import Permiso
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente
 from docvet.services.clientes import obtener_cliente
@@ -133,7 +133,7 @@ class FichaAnimal(Ficha[DatosFichaAnimal]):
         self.marca_estado.setText(marca)
         self.marca_estado.setVisible(bool(marca))
 
-        edita = tiene_permiso(self.sesion.actor, Permiso.PACIENTES_EDITAR)
+        edita = self.puede(Permiso.PACIENTES_EDITAR)
         for boton in (self.boton_editar, self.boton_baja, self.boton_reactivar):
             boton.setVisible(edita)
         self.boton_baja.setEnabled(paciente.activo)

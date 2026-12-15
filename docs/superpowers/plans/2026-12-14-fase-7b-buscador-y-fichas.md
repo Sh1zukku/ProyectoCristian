@@ -629,7 +629,7 @@ def test_error_del_servicio_se_muestra_sin_cerrar_la_ficha(
     - `abrir_nuevo_cliente() -> int | None`: ejecuta `ClienteDialogo(sesion)` y devuelve su `cliente_id` si se aceptó. El botón, si recibe un id, abre esa ficha.
   - `SesionUsuario.buscador: Buscador`, que ocupa el lugar de `panel_izquierdo`. Se conserva `panel_izquierdo` como alias del mismo widget. El buscador se construye después de asignar `self.actor`, porque busca en el constructor.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def _textos(b):  # [(texto_cliente, [textos_hijos]), ...]
@@ -724,10 +724,10 @@ def test_busqueda_con_la_base_caida_no_abre_modales(
     # → avisos.errores == [], b.estado.text().startswith("No se pudo buscar:")
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_buscador.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.buscador`).
-- [ ] **Step 3: Implement** el `Buscador` y conectalo en `SesionUsuario`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: buscador de clientes y animales"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_buscador.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.buscador`).
+- [x] **Step 3: Implement** el `Buscador` y conectalo en `SesionUsuario`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: buscador de clientes y animales"`
 
 ---
 

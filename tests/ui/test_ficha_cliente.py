@@ -313,3 +313,15 @@ def test_dado_de_baja_con_una_ficha_abierta_se_cierra_solo_su_sesion(
     assert avisos.informes == [MENSAJE_BAJA]
     assert avisos.errores == []
     assert ventana.sesiones() == [sesion_dueno]
+
+
+def test_abre_aunque_todavia_no_se_haya_verificado_al_usuario(
+    qtbot: QtBot, contexto: ContextoApp, empleado: Usuario, cliente: Cliente
+):
+    """Si la base falló al activarse la pestaña, el usuario sigue siendo el del
+    login, sin los permisos cargados."""
+    sesion = SesionUsuario(contexto, empleado)
+    qtbot.addWidget(sesion)
+    f = sesion.abrir_cliente(cliente.id)
+    assert f.valores["telefono"].text() == "11-4455-6677"
+    assert f.boton_editar.isHidden()

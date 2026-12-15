@@ -8,6 +8,8 @@ from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QWidget
 from sqlalchemy.orm import Session
 
+from docvet.auth.permisos import Permiso, tiene_permiso
+from docvet.services.actor import actor_vigente
 from docvet.ui.formularios import etiqueta_mensaje
 
 if TYPE_CHECKING:
@@ -29,6 +31,7 @@ class Ficha[D](QWidget):
         super().__init__()
         self.sesion = sesion
         self.datos: D | None = None
+        self._permisos: frozenset[Permiso] = frozenset()
         self.estado = etiqueta_mensaje()
         self._ya_se_mostro = False
         # Al mostrarse, recarga recién en el próximo ciclo de eventos: si dieron de
@@ -48,7 +51,7 @@ class Ficha[D](QWidget):
         raise NotImplementedError
 
     def mostrar(self, datos: D) -> None:
-        """Actualiza los widgets y los botones (con ``sesion.actor``)."""
+        """Actualiza los widgets y los botones (con ``puede``)."""
         raise NotImplementedError
 
     def titulo(self) -> str:
@@ -57,14 +60,26 @@ class Ficha[D](QWidget):
     # --- Recarga ---
 
     def recargar(self) -> bool:
-        hecho = self.sesion.intentar(self.leer, mostrar=self._mostrar_estado)
+        actor = self.sesion.actor
+
+        def leer(session: Session) -> tuple[D, frozenset[Permiso]]:
+            # Los permisos se leen acá: el usuario recién logueado no los trae cargados.
+            vigente = actor_vigente(session, actor)
+            permisos = frozenset(p for p in Permiso if tiene_permiso(vigente, p))
+            return self.leer(session), permisos
+
+        hecho = self.sesion.intentar(leer, mostrar=self._mostrar_estado)
         if hecho is None:
             return False
-        self.datos = hecho.valor
+        self.datos, self._permisos = hecho.valor
         self.estado.clear()
-        self.mostrar(hecho.valor)
+        self.mostrar(self.datos)
         self.sesion.titular(self, self.titulo())
         return True
+
+    def puede(self, permiso: Permiso) -> bool:
+        """Si el usuario tenía el permiso en la última recarga."""
+        return permiso in self._permisos
 
     def _mostrar_estado(self, mensaje: str) -> None:
         self.estado.setText(f"No se pudo actualizar: {mensaje}")

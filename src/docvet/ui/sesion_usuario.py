@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
+from docvet.ui.buscador import Buscador
 from docvet.ui.contexto import ContextoApp, Hecho
 from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
@@ -21,6 +22,7 @@ from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
 from docvet.ui.usuarios import UsuariosPestana
 
+_ANCHOS_INICIALES = [340, 860]  # buscador y fichas
 MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
 
 
@@ -37,20 +39,26 @@ class SesionUsuario(QWidget):
         self.contexto = contexto
         self.actor = actor
         self._cerrada = False
-        self._verificando = False
+        # Mientras se construye no se verifica al usuario: todavía nadie escucha
+        # ``terminada``. La ventana lo verifica apenas activa la pestaña.
+        self._verificando = True
         self._claves: dict[str, QWidget] = {}
 
         self.barra = QLabel()
-        self.panel_izquierdo = QWidget()
         self.pestanas = QTabWidget()
         self.pestanas.setTabsClosable(True)
         self.pestanas.setDocumentMode(True)
         self.pestanas.tabCloseRequested.connect(self.cerrar_pestana)
 
+        self.buscador = Buscador(self)
+        self.panel_izquierdo = self.buscador
+
         divisor = QSplitter()
         divisor.addWidget(self.panel_izquierdo)
         divisor.addWidget(self.pestanas)
+        divisor.setStretchFactor(0, 0)
         divisor.setStretchFactor(1, 1)
+        divisor.setSizes(_ANCHOS_INICIALES)
 
         disposicion = QVBoxLayout(self)
         disposicion.setContentsMargins(0, 0, 0, 0)
@@ -58,6 +66,7 @@ class SesionUsuario(QWidget):
         disposicion.addWidget(divisor, 1)
 
         self._mostrar_actor()
+        self._verificando = False
 
     # --- Identidad y menú ---
 
