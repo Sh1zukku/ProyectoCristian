@@ -177,7 +177,7 @@ def test_construir_devuelve_los_errores_con_etiquetas():
       3. Si salió bien, `sesion.datos_modificados.emit()` y `accept()`.
     - `datos_modificados` es una `Signal()` nueva de `SesionUsuario`: agregala en esta tarea, sin más lógica.
 
-- [ ] **Step 1: Write the failing tests** (cada uno abre la sesión con `ventana.abrir(propietario)`)
+- [x] **Step 1: Write the failing tests** (cada uno abre la sesión con `ventana.abrir(propietario)`)
 
 ```python
 def test_nuevo_cliente_guarda_y_queda_su_id(qtbot, contexto, ventana, propietario):
@@ -230,10 +230,10 @@ def test_editar_guarda_y_avisa_a_la_ventana(qtbot, contexto, ventana, propietari
         assert obtener_cliente(s, propietario, cliente.id).observaciones == "Paga con transferencia"
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.cliente_dialogo`).
-- [ ] **Step 3: Implement** `ClienteDialogo` en un `QFormLayout`, con las etiquetas de `ETIQUETAS_CLIENTE`. Agregar `datos_modificados = Signal()` a `SesionUsuario`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: diálogo de cliente"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.cliente_dialogo`).
+- [x] **Step 3: Implement** `ClienteDialogo` en un `QFormLayout`, con las etiquetas de `ETIQUETAS_CLIENTE`. Agregar `datos_modificados = Signal()` a `SesionUsuario`.
+- [x] **Step 4: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: diálogo de cliente"`
 
 ---
 

@@ -25,6 +25,8 @@ MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
 class SesionUsuario(QWidget):
     # Cambió el usuario (por ejemplo, sus permisos): las pestañas refrescan sus botones.
     actor_actualizado = Signal()
+    # Se guardó algo desde esta sesión: las fichas y el buscador se recargan.
+    datos_modificados = Signal()
     # La sesión se cerró: la ventana principal saca su pestaña.
     terminada = Signal()
 
