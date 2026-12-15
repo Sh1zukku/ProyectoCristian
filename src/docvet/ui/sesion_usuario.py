@@ -15,6 +15,7 @@ from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.ui.contexto import ContextoApp, Hecho
+from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
@@ -102,8 +103,12 @@ class SesionUsuario(QWidget):
         self.titular(ficha, ficha.titulo())  # al crearse todavía no tenía pestaña
         return ficha
 
-    def abrir_paciente(self, paciente_id: int) -> QWidget:
-        raise NotImplementedError("La ficha del animal llega en la tarea 5.")
+    def abrir_paciente(self, paciente_id: int) -> FichaAnimal:
+        clave = f"paciente:{paciente_id}"
+        ficha = self.abrir_pestana(clave, "Animal", lambda: FichaAnimal(self, paciente_id))
+        assert isinstance(ficha, FichaAnimal)
+        self.titular(ficha, ficha.titulo())
+        return ficha
 
     def cerrar_pestana(self, indice: int) -> bool:
         widget = self.pestanas.widget(indice)

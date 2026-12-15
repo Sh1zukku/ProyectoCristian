@@ -519,7 +519,7 @@ def test_recarga_automatica_con_la_base_caida_no_abre_modales(
       2. Si confirma, `marcar_fallecido(s, actor, id, False)`, después `emit` y recargar.
   - `SesionUsuario.abrir_paciente(paciente_id: int) -> FichaAnimal`, con la clave `"paciente:{id}"`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_encabezado_y_titulo(qtbot, ventana, propietario, paciente):
@@ -588,10 +588,10 @@ def test_error_del_servicio_se_muestra_sin_cerrar_la_ficha(
     # y, por el refresco del usuario, boton_baja queda oculto
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_animal.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_animal`).
-- [ ] **Step 3: Implement** `FichaAnimal` y `abrir_paciente`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: ficha del animal"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_ficha_animal.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_animal`).
+- [x] **Step 3: Implement** `FichaAnimal` y `abrir_paciente`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: ficha del animal"`
 
 ---
 
