@@ -14,7 +14,7 @@ from docvet.services.adjuntos import (
     eliminar_adjunto,
     leer_contenido_adjunto,
 )
-from docvet.ui.archivos import formatear_tamano, leer_hasta, se_puede_abrir
+from docvet.ui.archivos import formatear_tamano, guardar_descarga, leer_hasta, se_puede_abrir
 from docvet.ui.presentacion import formatear_fecha, texto_anulacion
 from docvet.ui.widgets.tabla import crear_tabla, id_elegido, llenar_tabla
 
@@ -185,7 +185,7 @@ class PanelArchivos(QWidget):
         if contenido is None:
             return
         try:
-            destino.write_bytes(contenido)
+            guardar_descarga(destino, contenido)
         except OSError:
             contexto.avisos.error(self, MENSAJE_NO_SE_GUARDO)
 

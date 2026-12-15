@@ -4,7 +4,9 @@ Los diálogos pasan por un ``Archivos``, como los modales por ``Avisos``: los te
 lo reemplazan por un doble que no bloquea ni abre programas.
 """
 
+import logging
 import stat
+import sys
 import tempfile
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
@@ -25,6 +27,9 @@ EXTENSIONES_ABRIBLES: frozenset[str] = frozenset(
 _TODOS = "Todos los archivos (*)"
 _LARGO_NOMBRE = 80
 _KB = 1024
+_ZONA_INTERNET = "[ZoneTransfer]\r\nZoneId=3\r\n"
+
+logger = logging.getLogger("docvet")
 
 
 class Archivos(Protocol):
@@ -72,6 +77,26 @@ def se_puede_abrir(nombre: str) -> bool:
     return PureWindowsPath(nombre).suffix.lower() in EXTENSIONES_ABRIBLES
 
 
+def marcar_de_internet(ruta: Path) -> None:
+    """Pone la marca con que Windows señala lo que llegó por internet o por correo.
+
+    La base guarda solo el contenido, así que la original se pierde, y no se sabe si la
+    tenía: se marca todo. Con ella, Office abre en vista protegida y Windows avisa antes
+    de ejecutar un programa. Da ``OSError`` si el disco no la admite (un pendrive FAT32).
+    """
+    if sys.platform == "win32":
+        Path(f"{ruta}:Zone.Identifier").write_bytes(_ZONA_INTERNET.encode("ascii"))
+
+
+def guardar_descarga(destino: Path, contenido: bytes) -> None:
+    destino.write_bytes(contenido)
+    try:
+        marcar_de_internet(destino)
+    except OSError:
+        # El archivo ya está completo: no se pierde la descarga por la marca.
+        logger.warning("La descarga quedó sin la marca de internet", exc_info=True)
+
+
 class Temporales:
     """Copias de los adjuntos que se abren. Se borran al salir de la app."""
 
@@ -90,6 +115,7 @@ class Temporales:
         # cortado no pasa el largo máximo de una ruta.
         ruta = subcarpeta / f"{adjunto_id}-{original.stem[:_LARGO_NOMBRE]}{original.suffix}"
         ruta.write_bytes(contenido)
+        marcar_de_internet(ruta)  # si falla, no se abre: queda la opción de descargarlo
         # De solo lectura: lo que se guardara encima se perdería al salir, sin aviso.
         ruta.chmod(stat.S_IREAD)
         return ruta

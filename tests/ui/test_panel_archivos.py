@@ -1,9 +1,11 @@
 """Archivos de un estudio: agregar, abrir, descargar, anular y eliminar."""
 
+import sys
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+import pytest
 from pytestqt.qtbot import QtBot
 from sqlalchemy import text
 
@@ -19,7 +21,7 @@ from docvet.ui.panel_archivos import PanelArchivos
 from docvet.ui.presentacion import formatear_fecha
 from docvet.ui.widgets.tabla import elegir_id
 from tests.ui.conftest import VentanaDePrueba
-from tests.ui.soporte import ArchivosFalsos, AvisosFalsos
+from tests.ui.soporte import ArchivosFalsos, AvisosFalsos, zona
 
 HOY = formatear_fecha(date.today())
 
@@ -243,6 +245,24 @@ def test_descargar(
     archivos.destino = tmp_path / "no_existe" / "x.exe"
     panel.boton_descargar.click()
     assert avisos.errores == ["No se pudo guardar el archivo en esa carpeta."]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="La marca es de Windows")
+def test_descargar_marca_el_archivo_como_de_internet(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    estudio: Estudio,
+    archivos: ArchivosFalsos,
+    tmp_path: Path,
+):
+    adjunto_id = adjuntar(contexto, propietario, estudio, "x.exe", b"contenido")
+    panel = abrir(ventana, propietario, estudio)
+    elegir_id(panel.tabla, adjunto_id)
+    archivos.destino = tmp_path / "x.exe"
+    panel.boton_descargar.click()
+    assert "ZoneId=3" in zona(archivos.destino)
 
 
 def test_anular_y_mostrar_anulados(

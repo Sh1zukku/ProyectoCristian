@@ -83,3 +83,8 @@ class PestanaFalsa(QWidget):
 
     def tiene_cambios(self) -> bool:
         return self.cambios
+
+
+def zona(ruta: Path) -> list[str]:
+    """Las líneas de la marca con que Windows señala lo que llegó por internet."""
+    return Path(f"{ruta}:Zone.Identifier").read_text(encoding="ascii").splitlines()
