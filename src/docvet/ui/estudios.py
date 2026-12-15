@@ -44,6 +44,7 @@ def filas_estudio(estudio: Estudio) -> list[Fila]:
 
 class SeccionEstudios(SeccionConDetalle[Estudio]):
     columnas = ("Fecha", "Tipo", "Descripción")
+    columna_estirada = "Descripción"
     texto_casilla = "Mostrar anulados"
     texto_nuevo = "+ Nuevo estudio"
     permiso_editar = Permiso.ESTUDIOS_EDITAR

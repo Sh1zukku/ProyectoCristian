@@ -178,7 +178,7 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - El diálogo "Mover a otro animal" pide el animal de destino, una consulta opcional de ese animal y un motivo.
      - "Eliminar archivo" solo aparece para el propietario.
      - Si llega `EstudioModificado`, se muestra el mensaje y se ofrece recargar. Si llega `AdjuntoCorrupto`, se muestra el mensaje y no se abre el archivo.
-7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
+7. ✅ **Interfaz PySide6** (completado 2026-12-15): login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
    - Diseño en `docs/superpowers/specs/2026-12-14-fase-7-interfaz-design.md`. Se entrega en tres sub-fases (7a, 7b y 7c), cada una con su plan y su PR.
    - **7a completada (2026-12-14):** arranque (`python -m docvet`), primer arranque, login, "Olvidé mi contraseña", varias sesiones a la vez, Mi cuenta y administración de usuarios. Plan en `docs/superpowers/plans/2026-12-14-fase-7a-base-y-cuentas.md`.
      - **Cambio del 2026-12-15 (pedido por el usuario):** las sesiones son pestañas de una única ventana. La 7a abría una ventana por usuario. `VentanaPrincipal` tiene el menú y las pestañas de usuarios; `SesionUsuario` es el contenido de cada usuario. La ✕ de una pestaña cierra esa sesión y la X de la ventana sale de la app.
@@ -195,6 +195,13 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
        - Las recargas automáticas muestran los errores en la etiqueta `estado`, nunca en un modal.
        - Toda acción que guarda emite `sesion.datos_modificados` (`Ficha.ejecutar` ya lo hace). Con esa señal se recargan las fichas y el buscador.
        - Los datos cargados se muestran como texto plano (`etiqueta_valor`), y en títulos y botones se usa `sin_atajo`.
+   - **7c completada (2026-12-15):** secciones Sanidad, Historia clínica y Estudios (con archivos y "Mover a otro animal") y pestaña de consulta. Plan en `docs/superpowers/plans/2026-12-15-fase-7c-secciones-medicas.md`.
+     - Piezas reutilizables:
+       - `SeccionAnimal` (`ui/seccion.py`) es la base de una sección de la ficha. `SeccionConDetalle` (`ui/seccion_detalle.py`) agrega la lista con el detalle al lado.
+       - `ui/widgets/`: `fecha.py` (`campo_fecha`, `CampoFechaOpcional` y `sin_rueda`), `tabla.py` (`crear_tabla` y `llenar_tabla`, que conserva la fila elegida) y `detalle.py` (`PanelDetalle`).
+       - Los archivos del disco pasan por `contexto.archivos`, que los tests reemplazan con `ArchivosFalsos`.
+       - Con un conflicto de versión, `sesion.confirmar_recarga` ofrece "Recargar" o "Seguir editando".
+     - **Para la fase 8:** si se arma un ejecutable, comprobar que incluya la traducción de Qt (`translations/qtbase_es.qm`; sin ella los botones salen en inglés y queda un aviso en el log) y que pueda crear y borrar la carpeta temporal donde se extraen los adjuntos (`docvet-*`).
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
 ## Estrategia de tests

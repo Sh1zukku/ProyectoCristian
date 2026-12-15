@@ -259,21 +259,31 @@ La rama `fase-7-interfaz`, creada al empezar, se usa para este diseño y para la
 Cada sub-fase tiene su propio plan en `docs/superpowers/plans/`, escrito al empezarla (decisión mía). Así las piezas compartidas que se definen en la 7a se ajustan con lo aprendido antes de planear la 7b y la 7c. Esas piezas son `transaccion()`, la traducción de errores y el buscador de clientes reutilizable, que también usa "Mover a otro animal".
 
 ## Lista de control: pendientes "Para la fase 7" de `docs/PLAN.md`
-- [ ] El primer arranque muestra la clave de recuperación y pide confirmar que se anotó.
-- [ ] El login tiene "Olvidé mi contraseña".
-- [ ] "Mi cuenta" permite cambiar la contraseña y regenerar la clave.
-- [ ] Se muestra cada clave de recuperación nueva.
-- [ ] Sanidad: casilla "Mostrar anulados".
-- [ ] Consulta: el selector de veterinario preselecciona al primero de `listar_veterinarios`.
-- [ ] Consulta: "Marcar el resto como normal" y los sistemas con `sistemas_en_orden`.
-- [ ] Consulta: `version` al guardar, y `ConsultaModificada` → mensaje y "Recargar".
-- [ ] Historia clínica: casilla "Mostrar anuladas".
-- [ ] Usuarios: marcar veterinarios y cargar la matrícula.
-- [ ] Estudios: casilla "Mostrar anulados", y los archivos anulados y eliminados marcados.
-- [ ] Estudios: "Agregar archivo" solo con el estudio guardado, pasando `max_adjunto_bytes`.
-- [ ] Estudios: "Mover a otro animal" (destino, consulta opcional y motivo).
-- [ ] Estudios: "Eliminar archivo" solo para el propietario.
-- [ ] Estudios: `EstudioModificado` → "Recargar", y `AdjuntoCorrupto` → mensaje, sin abrir.
+- [x] El primer arranque muestra la clave de recuperación y pide confirmar que se anotó.
+- [x] El login tiene "Olvidé mi contraseña".
+- [x] "Mi cuenta" permite cambiar la contraseña y regenerar la clave.
+- [x] Se muestra cada clave de recuperación nueva.
+- [x] Sanidad: casilla "Mostrar anulados".
+- [x] Consulta: el selector de veterinario preselecciona al primero de `listar_veterinarios`.
+- [x] Consulta: "Marcar el resto como normal" y los sistemas con `sistemas_en_orden`.
+- [x] Consulta: `version` al guardar, y `ConsultaModificada` → mensaje y "Recargar".
+- [x] Historia clínica: casilla "Mostrar anuladas".
+- [x] Usuarios: marcar veterinarios y cargar la matrícula.
+- [x] Estudios: casilla "Mostrar anulados", y los archivos anulados y eliminados marcados.
+- [x] Estudios: "Agregar archivo" solo con el estudio guardado, pasando `max_adjunto_bytes`.
+- [x] Estudios: "Mover a otro animal" (destino, consulta opcional y motivo).
+- [x] Estudios: "Eliminar archivo" solo para el propietario.
+- [x] Estudios: `EstudioModificado` → "Recargar", y `AdjuntoCorrupto` → mensaje, sin abrir.
+
+## Decisiones de la 7c
+- Hay un solo borrador de consulta nueva por animal: "+ Nueva consulta" activa el que ya está abierto.
+- Después de guardar una consulta se cierra su pestaña y queda activa la ficha del animal.
+- El estado de cada sistema son botones de opción: un solo clic por sistema.
+- La rueda del mouse no cambia las fechas ni los selectores de los formularios médicos.
+- "Mostrar anulados" de Estudios vale también para los archivos. Los archivos de un estudio anulado se ven todos.
+- "Abrir" acepta solo una lista fija de extensiones (documentos, imágenes, video y audio). El resto, como los programas, solo se descarga.
+- Si el veterinario de una consulta ya no está activo, al editarla sigue elegido y no se cambia solo.
+- Si el registro elegido deja de estar en la lista (por ejemplo, se anuló), queda elegido el más reciente.
 
 ## Lo que queda para quien construye
 - La disposición fina de cada formulario, los tamaños y los atajos de teclado.

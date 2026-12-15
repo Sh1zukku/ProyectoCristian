@@ -66,7 +66,7 @@
   - `errores`: `decimal_max_places` → `"{campo}: tiene como máximo {n} decimales."`, y `finite_number` → `"{campo}: tiene que ser un número."`.
   - `AvisosFalsos.botones: list[tuple[str | None, str | None]]`, los pares `(aceptar, rechazar)` de cada confirmación.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/ui/test_app.py — el test quita el traductor al final
@@ -108,10 +108,10 @@ def test_confirmar_recarga(...):
     # avisos.botones == [("Recargar", "Seguir editando")] y devuelve avisos.respuesta_confirmar
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_app.py tests/ui/test_avisos.py tests/ui/test_errores.py tests/ui/test_sesion_usuario.py -q`. Expected: fallan solo los tests nuevos.
-- [ ] **Step 3: Implement** con las firmas de arriba.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: avisos en castellano, conflictos y marca de cambios"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_app.py tests/ui/test_avisos.py tests/ui/test_errores.py tests/ui/test_sesion_usuario.py -q`. Expected: fallan solo los tests nuevos.
+- [x] **Step 3: Implement** con las firmas de arriba.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: avisos en castellano, conflictos y marca de cambios"`
 
 ---
 
@@ -142,7 +142,7 @@ def test_confirmar_recarga(...):
   - `texto_anulacion(registro: AnuladoMixin) -> str`: `"Anulado el 12/12/2026: motivo"`, con la fecha en hora local, o `""`.
   - `resumir(texto: str, largo: int = 80) -> str`: el primer renglón, cortado con `…`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 @pytest.mark.parametrize(("valor", "texto"), [("12.500", "12,5"), ("10", "10"), ("100", "100"), ("0.0", "0")])
@@ -181,10 +181,10 @@ def test_tabla_tacha_anuladas_y_conserva_la_elegida(qtbot):
     assert id_elegido(tabla) is None
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_widgets_medicos.py tests/ui/test_presentacion.py -q`. Expected: FAIL por `ModuleNotFoundError` e `ImportError`.
-- [ ] **Step 3: Implement** con las firmas de arriba.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS (los tests de la 7b no cambian).
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: widgets compartidos y base de las secciones"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_widgets_medicos.py tests/ui/test_presentacion.py -q`. Expected: FAIL por `ModuleNotFoundError` e `ImportError`.
+- [x] **Step 3: Implement** con las firmas de arriba.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS (los tests de la 7b no cambian).
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: widgets compartidos y base de las secciones"`
 
 ---
 
@@ -217,7 +217,7 @@ def test_tabla_tacha_anuladas_y_conserva_la_elegida(qtbot):
   - `FichaAnimal.sanidad: SeccionSanidad`.
   - Fixture `paciente_fallecido` en `conftest.py`: Toby con `marcar_fallecido` al `2026-12-01`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 @pytest.mark.parametrize("tipo", [VACUNAS, ANTIRRABICAS, DESPARASITACIONES], ids=lambda t: t.titulo)
@@ -252,10 +252,10 @@ def test_lo_que_carga_otra_sesion_aparece_al_activar(..., activar):  # alta por 
 def test_base_caida_va_al_estado(..., activar):        # sin avisos.errores, y las filas siguen
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_sanidad.py tests/ui/test_sanidad_dialogo.py -q`. Expected: FAIL (`ModuleNotFoundError`).
-- [ ] **Step 3: Implement** `sanidad_tipos.py`, el diálogo y la sección, y ponerla como primera pestaña de `FichaAnimal.secciones` en lugar de la provisoria.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: sección Sanidad"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_sanidad.py tests/ui/test_sanidad_dialogo.py -q`. Expected: FAIL (`ModuleNotFoundError`).
+- [x] **Step 3: Implement** `sanidad_tipos.py`, el diálogo y la sección, y ponerla como primera pestaña de `FichaAnimal.secciones` en lugar de la provisoria.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: sección Sanidad"`
 
 ---
 
@@ -297,7 +297,7 @@ def test_base_caida_va_al_estado(..., activar):        # sin avisos.errores, y l
   - `SesionUsuario.abrir_consulta(paciente_id: int, consulta_id: int | None = None) -> ConsultaPestana`, con las claves `"consulta-nueva:{paciente_id}"` y `"consulta:{consulta_id}"`.
   - Fixture `consulta(contexto, propietario, paciente) -> Consulta`: fecha `2026-12-10`, motivo "Vómitos", peso `Decimal("7.500")`, ojos anormal con "Conjuntivitis" y oídos normal.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/ui/test_examen_sistemas.py
@@ -350,10 +350,10 @@ def test_la_recarga_de_la_ventana_no_toca_el_borrador(..., activar)
 def test_base_caida_al_abrir(...)                      # el error va a mensaje, y guardar deshabilitado
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_examen_sistemas.py tests/ui/test_consulta_pestana.py -q`. Expected: FAIL (`ModuleNotFoundError`).
-- [ ] **Step 3: Implement.** El examen va dentro de un `QScrollArea`, y el combo de veterinario y las fechas llevan `sin_rueda`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: pestaña de consulta"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_examen_sistemas.py tests/ui/test_consulta_pestana.py -q`. Expected: FAIL (`ModuleNotFoundError`).
+- [x] **Step 3: Implement.** El examen va dentro de un `QScrollArea`, y el combo de veterinario y las fechas llevan `sin_rueda`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: pestaña de consulta"`
 
 ---
 
@@ -374,7 +374,7 @@ def test_base_caida_al_abrir(...)                      # el error va a mensaje, 
   - `SeccionClinica(SeccionAnimal)`: `lista` (tabla con "Fecha", "Motivo" y "Veterinario"), `detalle: PanelDetalle`, `casilla_anulados` ("Mostrar anuladas"), `boton_nueva` ("+ Nueva consulta"), `boton_editar` y `boton_anular`. La lista y el detalle van en un `QSplitter`. Al abrirse, elige la más reciente.
   - `FichaAnimal.clinica: SeccionClinica`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_filas_de_una_consulta(consulta):
@@ -394,10 +394,10 @@ def test_permisos_y_animal_dado_de_baja(...)    # igual que en Sanidad, con CLIN
 def test_sin_consultas(...)                     # detalle vacío, y editar y anular deshabilitados
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_historia_clinica.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** y ponerla como segunda pestaña de `secciones`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: sección Historia clínica"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_historia_clinica.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** y ponerla como segunda pestaña de `secciones`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: sección Historia clínica"`
 
 ---
 
@@ -421,7 +421,7 @@ def test_sin_consultas(...)                     # detalle vacío, y editar y anu
   - `FichaAnimal.estudios: SeccionEstudios`. Ya no quedan secciones provisorias: se borran `_SECCIONES` y `_SECCION_PENDIENTE`.
   - Fixture `estudio`: radiografía del `2026-12-10`, descripción "Tórax", vinculada a `consulta`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/ui/test_estudio_dialogo.py
@@ -441,10 +441,10 @@ def test_anular_y_mostrar_anulados(..., avisos)
 def test_permisos_y_animal_dado_de_baja(...)          # con ESTUDIOS_EDITAR
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_estudios.py tests/ui/test_estudio_dialogo.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** con las firmas de arriba.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: sección Estudios"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_estudios.py tests/ui/test_estudio_dialogo.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** con las firmas de arriba.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: sección Estudios"`
 
 ---
 
@@ -476,7 +476,7 @@ def test_permisos_y_animal_dado_de_baja(...)          # con ESTUDIOS_EDITAR
   - **Eliminar:** confirma con `"¿Eliminar «x»? Su contenido no se puede recuperar."` y el botón "Eliminar", y después pide el motivo. Se habilita si el archivo, o su estudio, está anulado y todavía no se eliminó.
   - Abrir y Descargar no requieren permiso. Se deshabilitan solo con un archivo eliminado o sin ninguno elegido.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/ui/test_archivos.py
@@ -516,10 +516,10 @@ def test_animal_dado_de_baja_no_admite_archivos(...)
 def test_sin_estudio_elegido_no_hay_acciones(...)
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_archivos.py tests/ui/test_panel_archivos.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** con las firmas de arriba.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: archivos de los estudios"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_archivos.py tests/ui/test_panel_archivos.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** con las firmas de arriba.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: archivos de los estudios"`
 
 ---
 
@@ -539,7 +539,7 @@ def test_sin_estudio_elegido_no_hay_acciones(...)
   - Guardar llama a `mover_estudio(..., version_esperada=)` con la versión leída al abrir. Con `EstudioModificado`: `confirmar_recarga`, que relee el estudio y conserva el destino y el motivo.
 - `SeccionEstudios.boton_mover` ("Mover a otro animal…"): requiere `ESTUDIOS_EDITAR` y un estudio elegido sin anular. Está habilitado aunque el animal de origen esté dado de baja: se está corrigiendo un error. `abrir_mover() -> bool`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_mover_con_consulta_del_destino(...):
@@ -557,10 +557,10 @@ def test_mover_desde_un_animal_dado_de_baja(...)       # boton_mover habilitado
 def test_mover_sin_permiso(..., empleado)              # isHidden()
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_mover_estudio_dialogo.py tests/ui/test_estudios.py -q`. Expected: fallan solo los nuevos.
-- [ ] **Step 3: Implement.** Primero extraer `BusquedaClientes`, con `tests/ui/test_buscador.py` en verde y sin tocarlo. Después, el diálogo.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7c: mover un estudio a otro animal"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_mover_estudio_dialogo.py tests/ui/test_estudios.py -q`. Expected: fallan solo los nuevos.
+- [x] **Step 3: Implement.** Primero extraer `BusquedaClientes`, con `tests/ui/test_buscador.py` en verde y sin tocarlo. Después, el diálogo.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7c: mover un estudio a otro animal"`
 
 ---
 
@@ -570,13 +570,13 @@ def test_mover_sin_permiso(..., empleado)              # isHidden()
 - Create: `tests/ui/test_recorrido.py`
 - Modify: `docs/PLAN.md`, `docs/superpowers/specs/2026-12-14-fase-7-interfaz-design.md`, este plan
 
-- [ ] **Step 1: Write the test** `test_recorrido_de_la_verificacion_manual`: el recorrido de "Verificación" de `docs/PLAN.md`, desde la interfaz y con los diálogos reales, completados sin `exec()`.
+- [x] **Step 1: Write the test** `test_recorrido_de_la_verificacion_manual`: el recorrido de "Verificación" de `docs/PLAN.md`, desde la interfaz y con los diálogos reales, completados sin `exec()`.
   - Un cliente con 2 animales, una vacuna, una antirrábica, una desparasitación, una consulta completa y un estudio con un PDF y una imagen, que se abren con el contenido correcto.
   - Todo lo carga el empleado con sus permisos. La sesión del propietario lo ve al activar su pestaña, y cada registro tiene el `created_by` del empleado.
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_recorrido.py -q`. Expected: PASS. Si falla, hay un defecto en una tarea anterior: corregirlo ahí, con su propio test.
-- [ ] **Step 3: Capturas** offscreen de las tres secciones, la pestaña de consulta (las cuatro sub-pestañas) y los diálogos, con tema claro y oscuro, a 1200×760. Revisar textos cortados, contraste y alineación. Lo que se corrija lleva test si es comportamiento.
-- [ ] **Step 4: Run** `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check` y un arranque de `python -m docvet`. Expected: todo en verde y sin errores en el log.
-- [ ] **Step 5: Update** la documentación:
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_recorrido.py -q`. Expected: PASS. Si falla, hay un defecto en una tarea anterior: corregirlo ahí, con su propio test.
+- [x] **Step 3: Capturas** offscreen de las tres secciones, la pestaña de consulta (las cuatro sub-pestañas) y los diálogos, con tema claro y oscuro, a 1200×760. Revisar textos cortados, contraste y alineación. Lo que se corrija lleva test si es comportamiento.
+- [x] **Step 4: Run** `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check` y un arranque de `python -m docvet`. Expected: todo en verde y sin errores en el log.
+- [x] **Step 5: Update** la documentación:
   - `docs/PLAN.md`: "7c completada", la fase 7 con ✅ y lo que la fase 8 necesita saber (la traducción de Qt y la carpeta de temporales tienen que funcionar en el ejecutable).
   - El spec: tildar la lista de control y anotar las decisiones de este plan.
-- [ ] **Step 6: Commit** `git commit -m "Fase 7c: recorrido completo y documentación"`. Después, revisión final de la rama y PR a `master`.
+- [x] **Step 6: Commit** `git commit -m "Fase 7c: recorrido completo y documentación"`. Después, revisión final de la rama y PR a `master`.

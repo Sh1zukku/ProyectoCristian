@@ -277,3 +277,17 @@ def test_si_otro_anula_la_elegida_queda_la_siguiente(
     activar()
     assert id_elegido(seccion.lista) == consulta.id
     assert ("Motivo", "Vómitos") in seccion.detalle.filas
+
+
+def test_un_motivo_largo_no_esconde_al_veterinario(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+):
+    cargar(contexto, propietario, paciente, 10, motivo_consulta="control de la herida " * 4)
+    seccion = abrir(ventana, propietario, paciente)
+    QApplication.processEvents()
+    encabezado = seccion.lista.horizontalHeader()
+    assert encabezado.length() <= seccion.lista.viewport().width()

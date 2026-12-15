@@ -42,13 +42,14 @@ class SeccionConDetalle[R: RegistroMedico](SeccionAnimal[DatosLista[R]]):
     """Siempre hay un registro elegido, si hay alguno: al abrirse, el más reciente."""
 
     columnas: ClassVar[tuple[str, ...]]
+    columna_estirada: ClassVar[str]  # la del texto largo
     texto_casilla: ClassVar[str]
     texto_nuevo: ClassVar[str]
     permiso_editar: ClassVar[Permiso]
 
     def __init__(self, sesion: "SesionUsuario", paciente_id: int) -> None:
         super().__init__(sesion, paciente_id)
-        self.lista = crear_tabla(self.columnas)
+        self.lista = crear_tabla(self.columnas, estirada=self.columna_estirada)
         self.casilla_anulados = QCheckBox(self.texto_casilla)
         self.boton_nuevo = QPushButton(self.texto_nuevo)
         self.detalle = PanelDetalle()

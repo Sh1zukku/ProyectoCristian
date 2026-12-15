@@ -12,8 +12,10 @@ _ROL = Qt.ItemDataRole.UserRole
 type FilaTabla = tuple[int, Sequence[str], bool]
 
 
-def crear_tabla(columnas: Sequence[str]) -> QTableWidget:
-    """Se elige una fila entera por vez y la última columna ocupa lo que sobra."""
+def crear_tabla(columnas: Sequence[str], *, estirada: str | None = None) -> QTableWidget:
+    """Se elige una fila entera por vez. La columna ``estirada`` (la última, si no se
+    indica) ocupa lo que sobra y corta los textos largos."""
+    indice = len(columnas) - 1 if estirada is None else list(columnas).index(estirada)
     tabla = QTableWidget(0, len(columnas))
     tabla.setHorizontalHeaderLabels(list(columnas))
     tabla.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -23,7 +25,7 @@ def crear_tabla(columnas: Sequence[str]) -> QTableWidget:
     tabla.setWordWrap(False)
     encabezado = tabla.horizontalHeader()
     encabezado.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-    encabezado.setSectionResizeMode(len(columnas) - 1, QHeaderView.ResizeMode.Stretch)
+    encabezado.setSectionResizeMode(indice, QHeaderView.ResizeMode.Stretch)
     return tabla
 
 

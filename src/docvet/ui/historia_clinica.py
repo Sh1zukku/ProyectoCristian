@@ -76,6 +76,7 @@ def _texto(valor: object) -> str:
 
 class SeccionClinica(SeccionConDetalle[Consulta]):
     columnas = ("Fecha", "Motivo", "Veterinario")
+    columna_estirada = "Motivo"
     texto_casilla = "Mostrar anuladas"
     texto_nuevo = "+ Nueva consulta"
     permiso_editar = Permiso.CLINICA_EDITAR
