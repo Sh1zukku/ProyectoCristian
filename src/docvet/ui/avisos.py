@@ -6,7 +6,8 @@ reemplazan por un doble que no bloquea.
 
 from typing import Protocol
 
-from PySide6.QtWidgets import QInputDialog, QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QDialog, QInputDialog, QLabel, QMessageBox, QWidget
 
 _TITULO = "DocVet"
 
@@ -26,29 +27,44 @@ class Avisos(Protocol):
 
 
 class AvisosQt:
-    """Implementación real, con cuadros de diálogo de Qt."""
+    """Implementación real, con cuadros de diálogo de Qt.
+
+    Los textos llevan nombres que cargan los usuarios: se muestran como texto
+    plano, para que Qt no los interprete como HTML.
+    """
 
     def error(self, parent: QWidget | None, texto: str) -> None:
-        QMessageBox.critical(parent, _TITULO, texto)
+        _cuadro(QMessageBox.Icon.Critical, parent, texto).exec()
 
     def informar(self, parent: QWidget | None, texto: str) -> None:
-        QMessageBox.information(parent, _TITULO, texto)
+        _cuadro(QMessageBox.Icon.Information, parent, texto).exec()
 
     def confirmar(self, parent: QWidget | None, texto: str) -> bool:
-        respuesta = QMessageBox.question(
-            parent,
-            _TITULO,
-            texto,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        return respuesta == QMessageBox.StandardButton.Yes
+        cuadro = _cuadro(QMessageBox.Icon.Question, parent, texto)
+        cuadro.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        cuadro.setDefaultButton(QMessageBox.StandardButton.No)
+        return cuadro.exec() == QMessageBox.StandardButton.Yes
 
     def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:
-        motivo, aceptado = QInputDialog.getMultiLineText(parent, _TITULO, texto)
-        return motivo if aceptado else None
+        dialogo = QInputDialog(parent)
+        dialogo.setWindowTitle(_TITULO)
+        dialogo.setOption(QInputDialog.InputDialogOption.UsePlainTextEditForTextInput)
+        dialogo.setLabelText(texto)
+        for etiqueta in dialogo.findChildren(QLabel):
+            etiqueta.setTextFormat(Qt.TextFormat.PlainText)
+        aceptado = dialogo.exec() == QDialog.DialogCode.Accepted
+        return dialogo.textValue() if aceptado else None
 
     def mostrar_clave_recuperacion(self, parent: QWidget | None, clave: str) -> None:
         from docvet.ui.widgets.clave_recuperacion import ClaveRecuperacionDialogo
 
         ClaveRecuperacionDialogo(clave, parent).exec()
+
+
+def _cuadro(icono: QMessageBox.Icon, parent: QWidget | None, texto: str) -> QMessageBox:
+    cuadro = QMessageBox(parent)
+    cuadro.setIcon(icono)
+    cuadro.setWindowTitle(_TITULO)
+    cuadro.setTextFormat(Qt.TextFormat.PlainText)
+    cuadro.setText(texto)
+    return cuadro
