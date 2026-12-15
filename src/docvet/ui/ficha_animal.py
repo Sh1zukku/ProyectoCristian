@@ -28,6 +28,7 @@ from docvet.services.pacientes import (
 )
 from docvet.ui.ficha import Ficha
 from docvet.ui.formularios import etiqueta_marca, etiqueta_valor
+from docvet.ui.historia_clinica import SeccionClinica
 from docvet.ui.paciente_dialogo import FallecimientoDialogo, PacienteDialogo
 from docvet.ui.presentacion import (
     describir_edad,
@@ -41,7 +42,7 @@ from docvet.ui.sanidad import SeccionSanidad
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
 
-_SECCIONES = ("Historia clínica", "Estudios")
+_SECCIONES = ("Estudios",)
 _SECCION_PENDIENTE = "Esta sección llega en la próxima versión."
 
 
@@ -92,8 +93,10 @@ class FichaAnimal(Ficha[DatosFichaAnimal]):
         acciones.addStretch()
 
         self.sanidad = SeccionSanidad(sesion, paciente_id)
+        self.clinica = SeccionClinica(sesion, paciente_id)
         self.secciones = QTabWidget()
         self.secciones.addTab(self.sanidad, "Sanidad")
+        self.secciones.addTab(self.clinica, "Historia clínica")
         for seccion in _SECCIONES:
             pendiente = QLabel(_SECCION_PENDIENTE)
             pendiente.setAlignment(Qt.AlignmentFlag.AlignCenter)
