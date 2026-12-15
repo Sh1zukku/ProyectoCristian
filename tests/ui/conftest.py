@@ -17,16 +17,26 @@ from sqlalchemy.orm import Session
 
 from docvet.config import Settings
 from docvet.models.cliente import Cliente
+from docvet.models.clinica import Consulta
+from docvet.models.estudios import Estudio, TipoEstudio
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
 from docvet.services.clientes import crear_cliente
-from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
-from docvet.services.pacientes import crear_paciente
+from docvet.services.clinica import registrar_consulta
+from docvet.services.esquemas import (
+    DatosCliente,
+    DatosConsulta,
+    DatosEstudio,
+    DatosPaciente,
+    NuevoUsuario,
+)
+from docvet.services.estudios import registrar_estudio
+from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ventana_principal import VentanaPrincipal
-from tests.ui.soporte import AvisosFalsos
+from tests.ui.soporte import ArchivosFalsos, AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
@@ -55,13 +65,16 @@ def contexto(engine: Engine) -> Iterator[ContextoApp]:
                 expire_on_commit=False,
             )
 
+        contexto = ContextoApp(
+            settings=Settings(database_url="postgresql://test/x_test"),
+            fabrica=fabrica,
+            avisos=AvisosFalsos(),
+            archivos=ArchivosFalsos(),
+        )
         try:
-            yield ContextoApp(
-                settings=Settings(database_url="postgresql://test/x_test"),
-                fabrica=fabrica,
-                avisos=AvisosFalsos(),
-            )
+            yield contexto
         finally:
+            contexto.temporales.limpiar()
             transaccion.rollback()
 
 
@@ -69,6 +82,12 @@ def contexto(engine: Engine) -> Iterator[ContextoApp]:
 def avisos(contexto: ContextoApp) -> AvisosFalsos:
     assert isinstance(contexto.avisos, AvisosFalsos)
     return contexto.avisos
+
+
+@pytest.fixture
+def archivos(contexto: ContextoApp) -> ArchivosFalsos:
+    assert isinstance(contexto.archivos, ArchivosFalsos)
+    return contexto.archivos
 
 
 @pytest.fixture
@@ -98,6 +117,45 @@ def cliente(contexto: ContextoApp, propietario: Usuario) -> Cliente:
 def paciente(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> Paciente:
     with contexto.transaccion() as session:
         return crear_paciente(session, propietario, cliente.id, DATOS_PACIENTE)
+
+
+@pytest.fixture
+def paciente_fallecido(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) -> Paciente:
+    with contexto.transaccion() as session:
+        return marcar_fallecido(session, propietario, paciente.id, True, date(2026, 12, 1))
+
+
+def datos_consulta(veterinario: Usuario, **cambios: object) -> DatosConsulta:
+    valores: dict[str, object] = {
+        "fecha_consulta": date(2026, 12, 10),
+        "veterinario_id": veterinario.id,
+        "motivo_consulta": "Vómitos",
+        "peso_kg": "7.500",
+        "sistemas": {
+            "ojos": {"estado": "anormal", "hallazgos": "Conjuntivitis"},
+            "oidos": {"estado": "normal"},
+        },
+    }
+    return DatosConsulta.model_validate(valores | cambios)
+
+
+@pytest.fixture
+def consulta(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) -> Consulta:
+    with contexto.transaccion() as session:
+        datos = datos_consulta(propietario)
+        return registrar_consulta(session, propietario, paciente.id, datos)
+
+
+@pytest.fixture
+def estudio(contexto: ContextoApp, propietario: Usuario, consulta: Consulta) -> Estudio:
+    with contexto.transaccion() as session:
+        datos = DatosEstudio(
+            tipo=TipoEstudio.RADIOGRAFIA,
+            fecha=date(2026, 12, 10),
+            descripcion="Tórax",
+            consulta_id=consulta.id,
+        )
+        return registrar_estudio(session, propietario, consulta.paciente_id, datos)
 
 
 class VentanaDePrueba(VentanaPrincipal):

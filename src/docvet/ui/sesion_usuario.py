@@ -6,6 +6,7 @@ sesión queda registrado a nombre de su usuario.
 """
 
 from collections.abc import Callable
+from html import escape
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
@@ -15,6 +16,7 @@ from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.ui.buscador import Buscador
+from docvet.ui.consulta_pestana import ConsultaPestana
 from docvet.ui.contexto import ContextoApp, Hecho
 from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
@@ -23,6 +25,7 @@ from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
 from docvet.ui.usuarios import UsuariosPestana
 
 _ANCHOS_INICIALES = [340, 860]  # buscador y fichas
+MARCA_CAMBIOS = "● "
 MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
 
 
@@ -96,14 +99,18 @@ class SesionUsuario(QWidget):
         return widget
 
     def titular(self, widget: QWidget, titulo: str) -> None:
-        """Cambia el título de una pestaña; no hace nada si no está abierta."""
+        """Cambia el título de una pestaña; no hace nada si no está abierta.
+
+        Si tiene cambios sin guardar, el título va precedido por ●.
+        """
         indice = self.pestanas.indexOf(widget)
         if indice >= 0:
-            self.pestanas.setTabText(indice, sin_atajo(titulo))
+            marca = MARCA_CAMBIOS if _tiene_cambios(widget) else ""
+            self.pestanas.setTabText(indice, marca + sin_atajo(titulo))
 
     def _titulo(self, indice: int) -> str:
-        """El título como se ve, para usarlo en los avisos."""
-        return self.pestanas.tabText(indice).replace("&&", "&")
+        """El título como se ve y sin la marca de cambios, para usarlo en los avisos."""
+        return self.pestanas.tabText(indice).removeprefix(MARCA_CAMBIOS).replace("&&", "&")
 
     def abrir_cliente(self, cliente_id: int) -> FichaCliente:
         clave = f"cliente:{cliente_id}"
@@ -118,6 +125,26 @@ class SesionUsuario(QWidget):
         assert isinstance(ficha, FichaAnimal)
         self.titular(ficha, ficha.titulo())
         return ficha
+
+    def abrir_consulta(self, paciente_id: int, consulta_id: int | None = None) -> ConsultaPestana:
+        """Sin ``consulta_id``, una nueva: hay un solo borrador por animal.
+
+        Si ya estaba abierta y sin cambios, se vuelve a leer: pudo quedar vieja.
+        """
+        nueva = consulta_id is None
+        clave = f"consulta-nueva:{paciente_id}" if nueva else f"consulta:{consulta_id}"
+        abierta = self._claves.get(clave)
+        pestana = self.abrir_pestana(
+            clave, "Consulta", lambda: ConsultaPestana(self, paciente_id, consulta_id)
+        )
+        assert isinstance(pestana, ConsultaPestana)
+        if pestana is abierta and not pestana.tiene_cambios():
+            pestana.recargar()
+        # El título lleva solo el nombre del animal. La ayuda siempre admite HTML.
+        ayuda = f"<span>{escape(pestana.etiqueta_paciente.text())}</span>"
+        self.pestanas.setTabToolTip(self.pestanas.indexOf(pestana), ayuda)
+        self.titular(pestana, pestana.titulo())
+        return pestana
 
     def cerrar_pestana(self, indice: int) -> bool:
         widget = self.pestanas.widget(indice)
@@ -143,15 +170,33 @@ class SesionUsuario(QWidget):
     # --- Acciones y usuario vigente ---
 
     def intentar[T](
-        self, accion: Callable[[Session], T], *, mostrar: Callable[[str], None] | None = None
+        self,
+        accion: Callable[[Session], T],
+        *,
+        mostrar: Callable[[str], None] | None = None,
+        al_error: Callable[[Exception], None] | None = None,
     ) -> Hecho[T] | None:
-        """Como ``ContextoApp.intentar``; si falta un permiso, revisa el usuario."""
+        """Como ``ContextoApp.intentar``; si falta un permiso, revisa el usuario.
 
-        def al_error(error: Exception) -> None:
+        ``al_error`` corre al final, con el error ya mostrado.
+        """
+
+        def revisar(error: Exception) -> None:
             if isinstance(error, PermisoDenegado):
                 self.verificar_usuario()
+            if al_error is not None:
+                al_error(error)
 
-        return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=al_error)
+        return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=revisar)
+
+    def confirmar_recarga(self, parent: QWidget, error: Exception) -> bool:
+        """Otra persona guardó antes: ¿recargar, perdiendo lo propio, o seguir editando?"""
+        return self.contexto.avisos.confirmar(
+            parent,
+            f"{error}\n\nSi recargás, se pierden los cambios que hiciste acá.",
+            aceptar="Recargar",
+            rechazar="Seguir editando",
+        )
 
     def verificar_usuario(self, *, silencioso: bool = False) -> bool:
         """Relee el usuario. Si lo dieron de baja, avisa y cierra la sesión.
@@ -194,6 +239,10 @@ class SesionUsuario(QWidget):
         return True
 
     # --- Cierre ---
+
+    @property
+    def cerrada(self) -> bool:
+        return self._cerrada
 
     def cerrar(self) -> bool:
         """Cierra la sesión. Si hay cambios sin guardar, pregunta antes."""

@@ -8,7 +8,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
-    QLabel,
     QPushButton,
     QTabWidget,
     QVBoxLayout,
@@ -26,8 +25,10 @@ from docvet.services.pacientes import (
     obtener_paciente,
     reactivar_paciente,
 )
+from docvet.ui.estudios import SeccionEstudios
 from docvet.ui.ficha import Ficha
 from docvet.ui.formularios import etiqueta_marca, etiqueta_valor
+from docvet.ui.historia_clinica import SeccionClinica
 from docvet.ui.paciente_dialogo import FallecimientoDialogo, PacienteDialogo
 from docvet.ui.presentacion import (
     describir_edad,
@@ -36,12 +37,10 @@ from docvet.ui.presentacion import (
     nombre_cliente,
     sin_atajo,
 )
+from docvet.ui.sanidad import SeccionSanidad
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
-
-_SECCIONES = ("Sanidad", "Historia clínica", "Estudios")
-_SECCION_PENDIENTE = "Esta sección llega en la próxima versión."
 
 
 @dataclass(frozen=True)
@@ -90,11 +89,13 @@ class FichaAnimal(Ficha[DatosFichaAnimal]):
             acciones.addWidget(boton)
         acciones.addStretch()
 
+        self.sanidad = SeccionSanidad(sesion, paciente_id)
+        self.clinica = SeccionClinica(sesion, paciente_id)
+        self.estudios = SeccionEstudios(sesion, paciente_id)
         self.secciones = QTabWidget()
-        for seccion in _SECCIONES:
-            pendiente = QLabel(_SECCION_PENDIENTE)
-            pendiente.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.secciones.addTab(pendiente, seccion)
+        self.secciones.addTab(self.sanidad, "Sanidad")
+        self.secciones.addTab(self.clinica, "Historia clínica")
+        self.secciones.addTab(self.estudios, "Estudios")
 
         disposicion = QVBoxLayout(self)
         disposicion.addWidget(self.estado)

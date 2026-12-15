@@ -13,7 +13,7 @@ from pathlib import Path
 from types import TracebackType
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QLibraryInfo, QLocale, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import OperationalError
@@ -22,6 +22,7 @@ from docvet.config import ConfigError, Settings, load_settings
 from docvet.db.sesion import crear_engine, crear_fabrica_de_sesiones
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import hay_usuarios
+from docvet.ui.archivos import Archivos, ArchivosQt
 from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.errores import MENSAJE_INESPERADO
@@ -63,10 +64,25 @@ def _verificar_tablas(conexion: Connection) -> None:
         raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
 
 
-def preparar_contexto(settings: Settings, avisos: Avisos) -> ContextoApp:
+def preparar_contexto(settings: Settings, avisos: Avisos, archivos: Archivos) -> ContextoApp:
     engine = crear_engine(settings.database_url)
     verificar_base(engine)
-    return ContextoApp(settings=settings, fabrica=crear_fabrica_de_sesiones(engine), avisos=avisos)
+    return ContextoApp(
+        settings=settings,
+        fabrica=crear_fabrica_de_sesiones(engine),
+        avisos=avisos,
+        archivos=archivos,
+    )
+
+
+def instalar_traduccion(app: QApplication) -> bool:
+    """Los textos propios de Qt («Sí», «Cancelar», los menús de edición…) en castellano."""
+    traductor = QTranslator(app)
+    carpeta = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if not traductor.load(QLocale("es_AR"), "qtbase", "_", carpeta):
+        traductor.deleteLater()
+        return False
+    return app.installTranslator(traductor)
 
 
 def hay_que_hacer_primer_arranque(contexto: ContextoApp) -> bool:
@@ -121,12 +137,14 @@ def main(argv: list[str] | None = None) -> int:
     # Sin sesiones se oculta la ventana y vuelve el login: la app sale de forma explícita.
     app.setQuitOnLastWindowClosed(False)
     _configurar_log()
+    if not instalar_traduccion(app):
+        logging.getLogger("docvet").warning("No se encontró la traducción de Qt al castellano")
     cargar_entorno(Path.cwd())
     avisos = AvisosQt()
     sys.excepthook = crear_excepthook(avisos)
 
     try:
-        contexto = preparar_contexto(load_settings(), avisos)
+        contexto = preparar_contexto(load_settings(), avisos, ArchivosQt())
     except (ConfigError, ErrorDeArranque) as error:
         QMessageBox.critical(None, "DocVet", str(error))
         return 1
@@ -156,4 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     if usuario is None:
         return 0
     ventana.abrir(usuario)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        contexto.temporales.limpiar()

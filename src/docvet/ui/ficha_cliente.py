@@ -6,15 +6,12 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QPushButton,
-    QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
 )
@@ -36,6 +33,7 @@ from docvet.ui.presentacion import (
     estado_paciente,
     nombre_cliente,
 )
+from docvet.ui.widgets.tabla import crear_tabla, llenar_tabla
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
@@ -86,16 +84,7 @@ class FichaCliente(Ficha[DatosFichaCliente]):
                 formulario.addRow(f"{ETIQUETAS_CLIENTE[clave]}:", self.valores[clave])
             grupos.addWidget(grupo, 1)
 
-        self.tabla_animales = QTableWidget(0, len(_COLUMNAS))
-        self.tabla_animales.setHorizontalHeaderLabels(_COLUMNAS)
-        self.tabla_animales.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.tabla_animales.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.tabla_animales.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.tabla_animales.verticalHeader().setVisible(False)
-        self.tabla_animales.setWordWrap(False)
-        columnas = self.tabla_animales.horizontalHeader()
-        columnas.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        columnas.setSectionResizeMode(len(_COLUMNAS) - 1, QHeaderView.ResizeMode.Stretch)
+        self.tabla_animales = crear_tabla(_COLUMNAS)
         self.tabla_animales.itemDoubleClicked.connect(self._abrir_animal)
 
         self.boton_nuevo_animal.hide()
@@ -145,9 +134,9 @@ class FichaCliente(Ficha[DatosFichaCliente]):
 
     def _mostrar_animales(self, pacientes: list[Paciente]) -> None:
         hoy = date.today()
-        self.tabla_animales.setRowCount(len(pacientes))
-        for fila, paciente in enumerate(pacientes):
-            valores = (
+        filas = []
+        for paciente in pacientes:
+            textos = (
                 paciente.nombre,
                 paciente.especie,
                 paciente.raza or "",
@@ -155,10 +144,8 @@ class FichaCliente(Ficha[DatosFichaCliente]):
                 describir_edad(calcular_edad(paciente, hoy)),
                 estado_paciente(paciente),
             )
-            for columna, valor in enumerate(valores):
-                item = QTableWidgetItem(valor)
-                item.setData(Qt.ItemDataRole.UserRole, paciente.id)
-                self.tabla_animales.setItem(fila, columna, item)
+            filas.append((paciente.id, textos, False))
+        llenar_tabla(self.tabla_animales, filas)
 
     # --- Acciones ---
 

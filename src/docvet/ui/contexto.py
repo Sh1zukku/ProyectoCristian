@@ -7,12 +7,13 @@ deja bloqueos tomados y lo que guarda una se ve en las demás al recargar.
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtWidgets import QWidget
 from sqlalchemy.orm import Session
 
 from docvet.config import Settings
+from docvet.ui.archivos import Archivos, Temporales
 from docvet.ui.avisos import Avisos
 from docvet.ui.errores import mensaje_de_error
 
@@ -29,6 +30,8 @@ class ContextoApp:
     settings: Settings
     fabrica: Callable[[], Session]
     avisos: Avisos
+    archivos: Archivos
+    temporales: Temporales = field(default_factory=Temporales)
 
     @contextmanager
     def transaccion(self) -> Iterator[Session]:

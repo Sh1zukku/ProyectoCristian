@@ -3,11 +3,9 @@
 from datetime import date
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QDate
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
-    QDateEdit,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -30,6 +28,7 @@ from docvet.services.pacientes import (
 )
 from docvet.ui.formularios import construir, etiqueta_mensaje
 from docvet.ui.presentacion import formatear_fecha
+from docvet.ui.widgets.fecha import campo_fecha, fijar_fecha, leer_fecha
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
@@ -46,15 +45,6 @@ ETIQUETAS_PACIENTE: dict[str, str] = {
     "edad_declarada_meses": "Meses",
     "edad_declarada_fecha": "Fecha en que se declaró la edad",
 }
-
-
-def _campo_fecha() -> QDateEdit:
-    """Fecha con calendario; arranca en hoy y no acepta fechas futuras."""
-    campo = QDateEdit(QDate.currentDate())
-    campo.setCalendarPopup(True)
-    campo.setDisplayFormat("dd/MM/yyyy")
-    campo.setMaximumDate(QDate.currentDate())
-    return campo
 
 
 class PacienteDialogo(QDialog):
@@ -95,7 +85,7 @@ class PacienteDialogo(QDialog):
         self.opcion_sin_edad = QRadioButton("No se sabe")
         self.opcion_nacimiento = QRadioButton("Fecha de nacimiento")
         self.opcion_edad_declarada = QRadioButton("Edad aproximada")
-        self.campo_nacimiento = _campo_fecha()
+        self.campo_nacimiento = campo_fecha()
         self.campo_anios = QSpinBox()
         self.campo_anios.setRange(0, 40)
         self.campo_meses = QSpinBox()
@@ -167,9 +157,8 @@ class PacienteDialogo(QDialog):
         self._elegir_sexo(paciente.sexo)
         self.combo_castrado.setCurrentIndex({None: 0, True: 1, False: 2}[paciente.castrado])
         if paciente.fecha_nacimiento is not None:
-            nacimiento = paciente.fecha_nacimiento
             self.opcion_nacimiento.setChecked(True)
-            self.campo_nacimiento.setDate(QDate(nacimiento.year, nacimiento.month, nacimiento.day))
+            fijar_fecha(self.campo_nacimiento, paciente.fecha_nacimiento)
         elif (
             paciente.edad_declarada_anios is not None and paciente.edad_declarada_fecha is not None
         ):
@@ -202,7 +191,7 @@ class PacienteDialogo(QDialog):
 
     def _valores_de_edad(self) -> dict[str, object]:
         if self.opcion_nacimiento.isChecked():
-            return {"fecha_nacimiento": self.campo_nacimiento.date().toPython()}
+            return {"fecha_nacimiento": leer_fecha(self.campo_nacimiento)}
         if not self.opcion_edad_declarada.isChecked():
             return {}
         anios, meses, fecha = self._edad_declarada()
@@ -251,7 +240,7 @@ class FallecimientoDialogo(QDialog):
         self.paciente_id = paciente_id
         self.setWindowTitle("Marcar fallecido")
 
-        self.campo_fecha = _campo_fecha()
+        self.campo_fecha = campo_fecha()
         self.mensaje = etiqueta_mensaje()
         self.boton_guardar = QPushButton("Marcar fallecido")
         self.boton_guardar.setDefault(True)
@@ -267,7 +256,7 @@ class FallecimientoDialogo(QDialog):
     def _guardar(self) -> None:
         self.mensaje.clear()
         actor = self.sesion.actor
-        fecha = self.campo_fecha.date().toPython()
+        fecha = leer_fecha(self.campo_fecha)
         hecho = self.sesion.intentar(
             lambda s: marcar_fallecido(s, actor, self.paciente_id, True, fecha),
             mostrar=self.mensaje.setText,

@@ -1,9 +1,12 @@
 """Cómo se presentan los usuarios, los clientes y los animales en pantalla."""
 
 from datetime import date
+from decimal import Decimal
 
 from docvet.auth.permisos import Permiso
+from docvet.db.mixins import AnuladoMixin
 from docvet.models.cliente import Cliente
+from docvet.models.clinica import Consulta
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.edad import Edad
@@ -49,6 +52,34 @@ def sin_atajo(texto: str) -> str:
 
 def formatear_fecha(fecha: date) -> str:
     return fecha.strftime("%d/%m/%Y")
+
+
+def formatear_decimal(valor: Decimal) -> str:
+    """Con coma y sin ceros de más."""
+    return f"{valor.normalize():f}".replace(".", ",")
+
+
+def resumir(texto: str, largo: int = 80) -> str:
+    """El primer renglón, cortado con «…» si falta algo."""
+    texto = texto.strip()
+    renglon = texto.split("\n", 1)[0].rstrip()
+    if renglon == texto and len(texto) <= largo:
+        return texto
+    return renglon[: largo - 1].rstrip() + "…"
+
+
+def texto_anulacion(registro: AnuladoMixin) -> str:
+    """Cuándo y por qué se anuló; vacío si no está anulado."""
+    if not registro.anulado or registro.anulado_at is None:
+        return ""
+    fecha = formatear_fecha(registro.anulado_at.astimezone().date())
+    return f"Anulado el {fecha}: {registro.motivo_anulacion}"
+
+
+def texto_consulta(consulta: Consulta) -> str:
+    """Una consulta en un renglón: «10/12/2026 · Vómitos»."""
+    texto = f"{formatear_fecha(consulta.fecha_consulta)} · {resumir(consulta.motivo_consulta)}"
+    return f"{texto} (anulada)" if consulta.anulado else texto
 
 
 def nombre_cliente(cliente: Cliente) -> str:

@@ -1,10 +1,10 @@
-"""Buscador de clientes y animales: el panel izquierdo de cada sesión."""
+"""Búsqueda de clientes y animales, y el panel izquierdo de cada sesión."""
 
 from dataclasses import dataclass
 from html import escape
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -43,9 +43,15 @@ class Resultado:
     pacientes: list[Paciente]
 
 
-class Buscador(QWidget):
-    """Busca mientras se escribe. Los errores van a ``estado``, nunca a un modal:
-    también busca solo, al activarse la ventana y cuando se guarda algo."""
+class BusquedaClientes(QWidget):
+    """Busca clientes y animales mientras se escribe.
+
+    Los errores van a ``estado``, nunca a un modal. La usan el panel izquierdo de la
+    sesión y el diálogo para mover un estudio.
+    """
+
+    # Cambió lo elegido. Buscar de nuevo no la emite si sigue elegido lo mismo.
+    eleccion_cambiada = Signal()
 
     def __init__(self, sesion: "SesionUsuario") -> None:
         super().__init__()
@@ -59,8 +65,6 @@ class Buscador(QWidget):
         self.resultados.setHeaderHidden(True)
         self.resultados.setExpandsOnDoubleClick(False)  # el doble clic abre la ficha
         self.casilla_inactivos = QCheckBox("Incluir dados de baja")
-        self.boton_nuevo_cliente = QPushButton("+ Nuevo cliente")
-        self.boton_nuevo_cliente.hide()  # hasta saber si tiene permiso
         self.estado = QLabel()
         self.estado.setWordWrap(True)
         self.estado.setTextFormat(Qt.TextFormat.PlainText)
@@ -72,56 +76,60 @@ class Buscador(QWidget):
         self.campo_busqueda.textChanged.connect(lambda _: self.temporizador.start())
         self.campo_busqueda.returnPressed.connect(self.buscar_ahora)
         self.casilla_inactivos.toggled.connect(lambda _: self.buscar_ahora())
-        self.resultados.itemDoubleClicked.connect(lambda item, _: self.abrir_item(item))
-        self.resultados.itemActivated.connect(lambda item, _: self.abrir_item(item))
-        self.boton_nuevo_cliente.clicked.connect(self._nuevo_cliente)
-        sesion.datos_modificados.connect(self.buscar_ahora)
-        sesion.actor_actualizado.connect(self.buscar_ahora)
+        self.resultados.itemSelectionChanged.connect(self.eleccion_cambiada)
 
-        disposicion = QVBoxLayout(self)
-        disposicion.addWidget(self.campo_busqueda)
-        disposicion.addWidget(self.resultados, 1)
-        disposicion.addWidget(self.estado)
-        disposicion.addWidget(self.casilla_inactivos)
-        disposicion.addWidget(self.boton_nuevo_cliente)
+        self.disposicion = QVBoxLayout(self)
+        self.disposicion.addWidget(self.campo_busqueda)
+        self.disposicion.addWidget(self.resultados, 1)
+        self.disposicion.addWidget(self.estado)
+        self.disposicion.addWidget(self.casilla_inactivos)
 
-        self.buscar_ahora()
+    def elegido(self) -> tuple[str, int] | None:
+        """``("cliente", id)`` o ``("paciente", id)``."""
+        elegidos = self.resultados.selectedItems()
+        return tuple(elegidos[0].data(0, _ROL)) if elegidos else None
 
     # --- Búsqueda ---
 
     def buscar_ahora(self) -> None:
         self.temporizador.stop()
-        actor = self.sesion.actor
         texto = self.campo_busqueda.text()
         incluir_inactivos = self.casilla_inactivos.isChecked()
-
-        def buscar(session: Session) -> tuple[list[Resultado], bool]:
-            # Los permisos se leen acá: el usuario recién logueado no los trae cargados.
-            vigente = actor_vigente(session, actor)
-            clientes = buscar_clientes(
-                session,
-                actor,
-                texto,
-                incluir_inactivos=incluir_inactivos,
-                limite=LIMITE_RESULTADOS,
-            )
-            resultados = [Resultado(cliente, list(cliente.pacientes)) for cliente in clientes]
-            return resultados, tiene_permiso(vigente, Permiso.CLIENTES_EDITAR)
-
-        hecho = self.sesion.intentar(buscar, mostrar=self._mostrar_error)
+        hecho = self.sesion.intentar(
+            lambda s: self._buscar(s, texto, incluir_inactivos), mostrar=self._mostrar_error
+        )
         if hecho is None:
             return
-        resultados, puede_crear = hecho.valor
-        self.boton_nuevo_cliente.setVisible(puede_crear)
+        resultados = hecho.valor
         self.estado.setText(AVISO_LIMITE if len(resultados) >= LIMITE_RESULTADOS else "")
         criterio = (texto, incluir_inactivos)
         self._mostrar(resultados, conservar_lugar=criterio == self._criterio)
         self._criterio = criterio
 
+    def _buscar(self, session: Session, texto: str, incluir_inactivos: bool) -> list[Resultado]:
+        clientes = buscar_clientes(
+            session,
+            self.sesion.actor,
+            texto,
+            incluir_inactivos=incluir_inactivos,
+            limite=LIMITE_RESULTADOS,
+        )
+        return [Resultado(cliente, list(cliente.pacientes)) for cliente in clientes]
+
     def _mostrar_error(self, mensaje: str) -> None:
         self.estado.setText(f"No se pudo buscar: {mensaje}")
 
     def _mostrar(self, resultados: list[Resultado], *, conservar_lugar: bool) -> None:
+        elegido = self.elegido()
+        self.resultados.blockSignals(True)  # en el medio no hay nada elegido
+        try:
+            self._llenar(resultados, conservar_lugar=conservar_lugar)
+        finally:
+            self.resultados.blockSignals(False)
+        if self.elegido() != elegido:
+            self.eleccion_cambiada.emit()
+
+    def _llenar(self, resultados: list[Resultado], *, conservar_lugar: bool) -> None:
         barra = self.resultados.verticalScrollBar()
         actual = self.resultados.currentItem()
         elegido = actual.data(0, _ROL) if actual is not None else None
@@ -141,6 +149,35 @@ class Buscador(QWidget):
             iterador += 1
         self.resultados.doItemsLayout()  # para que la barra conozca su nuevo rango
         barra.setValue(desplazamiento)
+
+
+class Buscador(BusquedaClientes):
+    """El panel izquierdo: además abre las fichas y da de alta clientes. También busca
+    solo, al activarse la ventana y cuando se guarda algo."""
+
+    def __init__(self, sesion: "SesionUsuario") -> None:
+        super().__init__(sesion)
+        self._puede_crear = False
+        self.boton_nuevo_cliente = QPushButton("+ Nuevo cliente")
+        self.boton_nuevo_cliente.hide()  # hasta saber si tiene permiso
+        self.disposicion.addWidget(self.boton_nuevo_cliente)
+        self.resultados.itemDoubleClicked.connect(lambda item, _: self.abrir_item(item))
+        self.resultados.itemActivated.connect(lambda item, _: self.abrir_item(item))
+        self.boton_nuevo_cliente.clicked.connect(self._nuevo_cliente)
+        sesion.datos_modificados.connect(self.buscar_ahora)
+        sesion.actor_actualizado.connect(self.buscar_ahora)
+
+        self.buscar_ahora()
+
+    def _buscar(self, session: Session, texto: str, incluir_inactivos: bool) -> list[Resultado]:
+        # Los permisos se leen acá: el usuario recién logueado no los trae cargados.
+        vigente = actor_vigente(session, self.sesion.actor)
+        self._puede_crear = tiene_permiso(vigente, Permiso.CLIENTES_EDITAR)
+        return super()._buscar(session, texto, incluir_inactivos)
+
+    def _mostrar(self, resultados: list[Resultado], *, conservar_lugar: bool) -> None:
+        self.boton_nuevo_cliente.setVisible(self._puede_crear)
+        super()._mostrar(resultados, conservar_lugar=conservar_lugar)
 
     # --- Acciones ---
 

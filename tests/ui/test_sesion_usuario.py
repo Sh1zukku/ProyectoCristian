@@ -1,11 +1,12 @@
 """Sesión de un usuario en la ventana: identidad, fichas, cambios sin guardar y baja."""
 
+import pytest
 from PySide6.QtWidgets import QWidget
 from pytestqt.qtbot import QtBot
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso, tiene_permiso
-from docvet.errores import PermisoDenegado
+from docvet.errores import ConsultaModificada, PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.usuarios import asignar_permisos, dar_de_baja
 from docvet.ui.contexto import ContextoApp
@@ -160,3 +161,56 @@ def test_los_avisos_muestran_el_titulo_sin_escapar(
     assert sesion.titulos_con_cambios() == ["Luna & Sol"]
     sesion.cerrar_pestana(0)
     assert avisos.confirmaciones == ["«Luna & Sol» tiene cambios sin guardar. ¿Cerrarla igual?"]
+
+
+def test_titular_marca_los_cambios_y_los_avisos_no_la_repiten(
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
+):
+    sesion = ventana.abrir(propietario)
+    falsa = PestanaFalsa(cambios=True)
+    sesion.abrir_pestana("x", CONSULTA, lambda: falsa)
+    sesion.titular(falsa, CONSULTA)
+    assert sesion.pestanas.tabText(0) == f"● {CONSULTA}"
+    assert sesion.titulos_con_cambios() == [CONSULTA]
+    falsa.cambios = False
+    sesion.titular(falsa, CONSULTA)
+    assert sesion.pestanas.tabText(0) == CONSULTA
+
+
+def test_intentar_avisa_el_error_a_quien_llama(
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
+):
+    sesion = ventana.abrir(propietario)
+    textos: list[str] = []
+    errores: list[Exception] = []
+
+    def falla(s: Session) -> None:
+        raise ConsultaModificada("x")
+
+    assert sesion.intentar(falla, mostrar=textos.append, al_error=errores.append) is None
+    assert textos == ["x"]
+    assert len(errores) == 1 and isinstance(errores[0], ConsultaModificada)
+
+
+@pytest.mark.parametrize("respuesta", [True, False])
+def test_confirmar_recarga(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    avisos: AvisosFalsos,
+    respuesta: bool,
+):
+    sesion = ventana.abrir(propietario)
+    avisos.respuesta_confirmar = respuesta
+    assert sesion.confirmar_recarga(sesion, ConsultaModificada("Cambió.")) is respuesta
+    assert avisos.confirmaciones == [
+        "Cambió.\n\nSi recargás, se pierden los cambios que hiciste acá."
+    ]
+    assert avisos.botones == [("Recargar", "Seguir editando")]
+
+
+def test_cerrada(qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario):
+    sesion = ventana.abrir(propietario)
+    assert sesion.cerrada is False
+    sesion.cerrar_forzado()
+    assert sesion.cerrada is True
