@@ -8,10 +8,16 @@ from PySide6.QtWidgets import QCheckBox, QDateEdit, QHBoxLayout, QWidget
 
 def campo_fecha(hasta: date | None = None) -> QDateEdit:
     """Fecha con calendario; arranca en ``hasta`` (hoy si no se indica) y no la pasa."""
-    tope = _a_qdate(hasta) if hasta is not None else QDate.currentDate()
-    campo = _campo(tope)
-    campo.setMaximumDate(tope)
+    campo = _campo(QDate.currentDate())
+    fijar_tope(campo, hasta)
     return campo
+
+
+def fijar_tope(campo: QDateEdit, hasta: date | None) -> None:
+    """Pone la fecha en ``hasta`` (hoy si es ``None``) y no deja pasarla."""
+    tope = _a_qdate(hasta) if hasta is not None else QDate.currentDate()
+    campo.setMaximumDate(tope)
+    campo.setDate(tope)
 
 
 def _campo(fecha: QDate) -> QDateEdit:

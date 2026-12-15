@@ -15,6 +15,7 @@ from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.ui.buscador import Buscador
+from docvet.ui.consulta_pestana import ConsultaPestana
 from docvet.ui.contexto import ContextoApp, Hecho
 from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
@@ -123,6 +124,17 @@ class SesionUsuario(QWidget):
         assert isinstance(ficha, FichaAnimal)
         self.titular(ficha, ficha.titulo())
         return ficha
+
+    def abrir_consulta(self, paciente_id: int, consulta_id: int | None = None) -> ConsultaPestana:
+        """Sin ``consulta_id``, una nueva: hay un solo borrador por animal."""
+        nueva = consulta_id is None
+        clave = f"consulta-nueva:{paciente_id}" if nueva else f"consulta:{consulta_id}"
+        pestana = self.abrir_pestana(
+            clave, "Consulta", lambda: ConsultaPestana(self, paciente_id, consulta_id)
+        )
+        assert isinstance(pestana, ConsultaPestana)
+        self.titular(pestana, pestana.titulo())
+        return pestana
 
     def cerrar_pestana(self, indice: int) -> bool:
         widget = self.pestanas.widget(indice)

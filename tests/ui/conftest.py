@@ -17,11 +17,13 @@ from sqlalchemy.orm import Session
 
 from docvet.config import Settings
 from docvet.models.cliente import Cliente
+from docvet.models.clinica import Consulta
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
 from docvet.services.clientes import crear_cliente
-from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
+from docvet.services.clinica import registrar_consulta
+from docvet.services.esquemas import DatosCliente, DatosConsulta, DatosPaciente, NuevoUsuario
 from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
@@ -104,6 +106,27 @@ def paciente(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> P
 def paciente_fallecido(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) -> Paciente:
     with contexto.transaccion() as session:
         return marcar_fallecido(session, propietario, paciente.id, True, date(2026, 12, 1))
+
+
+def datos_consulta(veterinario: Usuario, **cambios: object) -> DatosConsulta:
+    valores: dict[str, object] = {
+        "fecha_consulta": date(2026, 12, 10),
+        "veterinario_id": veterinario.id,
+        "motivo_consulta": "Vómitos",
+        "peso_kg": "7.500",
+        "sistemas": {
+            "ojos": {"estado": "anormal", "hallazgos": "Conjuntivitis"},
+            "oidos": {"estado": "normal"},
+        },
+    }
+    return DatosConsulta.model_validate(valores | cambios)
+
+
+@pytest.fixture
+def consulta(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) -> Consulta:
+    with contexto.transaccion() as session:
+        datos = datos_consulta(propietario)
+        return registrar_consulta(session, propietario, paciente.id, datos)
 
 
 class VentanaDePrueba(VentanaPrincipal):
