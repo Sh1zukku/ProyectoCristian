@@ -230,3 +230,30 @@ def test_fallecimiento_antes_del_nacimiento_muestra_el_error(
     d.boton_guardar.click()
     assert d.mensaje.text() == "La fecha de fallecimiento es anterior al nacimiento."
     assert d.result() != QDialog.DialogCode.Accepted
+
+
+def test_la_edad_declarada_aclara_de_cuando_es(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    cliente: Cliente,
+    paciente: Paciente,
+):
+    """La ficha muestra la edad de hoy; el diálogo, la que se declaró ese día."""
+    datos = DatosPaciente(
+        nombre="Mishi",
+        especie="Gato",
+        edad_declarada_anios=5,
+        edad_declarada_fecha=date(2024, 1, 1),
+    )
+    with contexto.transaccion() as s:
+        mishi_id = crear_paciente(s, propietario, cliente.id, datos).id
+    sesion = ventana.abrir(propietario)
+    d = PacienteDialogo(sesion, paciente_id=mishi_id)
+    assert d.ayuda_edad.text() == "(al 01/01/2024)"
+    d.campo_anios.setValue(6)
+    assert d.ayuda_edad.text() == "(a hoy)"
+    d.campo_anios.setValue(5)
+    assert d.ayuda_edad.text() == "(al 01/01/2024)"
+    assert PacienteDialogo(sesion, paciente_id=paciente.id).ayuda_edad.text() == "(a hoy)"

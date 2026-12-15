@@ -285,3 +285,12 @@ def test_el_buscador_arranca_mas_angosto_que_las_fichas(
     sesion = ventana.abrir(propietario)
     qtbot.waitUntil(lambda: sesion.pestanas.width() > 0, timeout=2000)
     assert 250 <= sesion.buscador.width() < sesion.pestanas.width() / 1.5
+
+
+def test_la_ayuda_de_un_cliente_no_interpreta_html(
+    qtbot: QtBot, contexto: ContextoApp, ventana: VentanaDePrueba, propietario: Usuario
+):
+    _crear(contexto, propietario, "<b>Paz</b>")
+    item = ventana.abrir(propietario).buscador.resultados.topLevelItem(0)
+    assert item.text(0) == "<b>Paz</b>, Ana"
+    assert "&lt;b&gt;Paz&lt;/b&gt;, Ana" in item.toolTip(0)

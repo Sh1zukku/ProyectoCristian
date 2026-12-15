@@ -61,7 +61,7 @@ class FichaAnimal(Ficha[DatosFichaAnimal]):
         self.enlace_cliente.setFlat(True)
         self.enlace_cliente.setCursor(Qt.CursorShape.PointingHandCursor)
         self.enlace_cliente.setStyleSheet(
-            "QPushButton { color: #3b5ba5; text-decoration: underline; "
+            "QPushButton { color: palette(link); text-decoration: underline; "
             "border: none; padding: 2px 0; text-align: left; }"
         )
         self.enlace_cliente.clicked.connect(self._abrir_cliente)

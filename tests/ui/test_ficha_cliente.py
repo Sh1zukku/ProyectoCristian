@@ -325,3 +325,21 @@ def test_abre_aunque_todavia_no_se_haya_verificado_al_usuario(
     f = sesion.abrir_cliente(cliente.id)
     assert f.valores["telefono"].text() == "11-4455-6677"
     assert f.boton_editar.isHidden()
+
+
+def test_la_tabla_de_animales_no_corta_los_textos_y_ocupa_el_ancho(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    cliente: Cliente,
+    paciente: Paciente,
+):
+    with contexto.transaccion() as s:
+        dar_de_baja_paciente(s, propietario, paciente.id)
+        marcar_fallecido(s, propietario, paciente.id, True, date(2026, 12, 1))
+    tabla = ventana.abrir(propietario).abrir_cliente(cliente.id).tabla_animales
+    qtbot.wait(50)
+    anchos = [tabla.columnWidth(c) for c in range(6)]
+    assert all(ancho >= tabla.sizeHintForColumn(c) for c, ancho in enumerate(anchos))
+    assert sum(anchos) >= tabla.viewport().width()

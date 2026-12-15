@@ -29,6 +29,7 @@ from docvet.services.pacientes import (
     obtener_paciente,
 )
 from docvet.ui.formularios import construir, etiqueta_mensaje
+from docvet.ui.presentacion import formatear_fecha
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
@@ -73,7 +74,7 @@ class PacienteDialogo(QDialog):
         self.paciente_id = paciente_id
         self._cliente_id = cliente_id
         # Años, meses y fecha de la edad declarada que ya estaba guardada.
-        self._declarada: tuple[int, int | None, date | None] | None = None
+        self._declarada: tuple[int, int | None, date] | None = None
         self.setWindowTitle("Nuevo animal" if paciente_id is None else "Editar animal")
         self.setMinimumWidth(460)
 
@@ -99,6 +100,10 @@ class PacienteDialogo(QDialog):
         self.campo_anios.setRange(0, 40)
         self.campo_meses = QSpinBox()
         self.campo_meses.setRange(0, 11)
+        # La ficha muestra la edad de hoy, y acá se ve la declarada: aclara de cuándo es.
+        self.ayuda_edad = QLabel()
+        self.campo_anios.valueChanged.connect(self._mostrar_ayuda_edad)
+        self.campo_meses.valueChanged.connect(self._mostrar_ayuda_edad)
         opciones = QButtonGroup(self)
         for opcion in (self.opcion_sin_edad, self.opcion_nacimiento, self.opcion_edad_declarada):
             opciones.addButton(opcion)
@@ -115,6 +120,7 @@ class PacienteDialogo(QDialog):
         aproximada.addWidget(QLabel("años"))
         aproximada.addWidget(self.campo_meses)
         aproximada.addWidget(QLabel("meses"))
+        aproximada.addWidget(self.ayuda_edad)
         aproximada.addStretch()
 
         formulario = QFormLayout()
@@ -135,6 +141,7 @@ class PacienteDialogo(QDialog):
 
         if paciente_id is not None:
             self._cargar(paciente_id)
+        self._mostrar_ayuda_edad()
 
     def _elegir_sexo(self, sexo: Sexo) -> None:
         self.combo_sexo.setCurrentIndex(self.combo_sexo.findData(sexo))
@@ -163,7 +170,9 @@ class PacienteDialogo(QDialog):
             nacimiento = paciente.fecha_nacimiento
             self.opcion_nacimiento.setChecked(True)
             self.campo_nacimiento.setDate(QDate(nacimiento.year, nacimiento.month, nacimiento.day))
-        elif paciente.edad_declarada_anios is not None:
+        elif (
+            paciente.edad_declarada_anios is not None and paciente.edad_declarada_fecha is not None
+        ):
             self._declarada = (
                 paciente.edad_declarada_anios,
                 paciente.edad_declarada_meses,
@@ -173,23 +182,34 @@ class PacienteDialogo(QDialog):
             self.campo_anios.setValue(paciente.edad_declarada_anios)
             self.campo_meses.setValue(paciente.edad_declarada_meses or 0)
 
+    def _edad_declarada(self) -> tuple[int, int | None, date]:
+        """Años, meses y fecha en que se declaró.
+
+        La edad sigue avanzando desde ese día: si no la tocaron, vale la fecha
+        original. Declararla hoy de nuevo rejuvenecería al animal.
+        """
+        anios, meses = self.campo_anios.value(), self.campo_meses.value()
+        if self._declarada is not None:
+            anios_previos, meses_previos, _ = self._declarada
+            if (anios, meses) == (anios_previos, meses_previos or 0):
+                return self._declarada
+        return anios, meses, date.today()
+
+    def _mostrar_ayuda_edad(self) -> None:
+        declarada = self._edad_declarada()[2]
+        es_de_hoy = declarada == date.today()
+        self.ayuda_edad.setText("(a hoy)" if es_de_hoy else f"(al {formatear_fecha(declarada)})")
+
     def _valores_de_edad(self) -> dict[str, object]:
         if self.opcion_nacimiento.isChecked():
             return {"fecha_nacimiento": self.campo_nacimiento.date().toPython()}
         if not self.opcion_edad_declarada.isChecked():
             return {}
-        anios, meses = self.campo_anios.value(), self.campo_meses.value()
-        declarada: tuple[int, int | None, date | None] = (anios, meses, date.today())
-        # La edad sigue avanzando desde que se declaró: si no la tocaron, vale la
-        # fecha original; declararla hoy de nuevo rejuvenecería al animal.
-        if self._declarada is not None:
-            anios_previos, meses_previos, _ = self._declarada
-            if (anios, meses) == (anios_previos, meses_previos or 0):
-                declarada = self._declarada
+        anios, meses, fecha = self._edad_declarada()
         return {
-            "edad_declarada_anios": declarada[0],
-            "edad_declarada_meses": declarada[1],
-            "edad_declarada_fecha": declarada[2],
+            "edad_declarada_anios": anios,
+            "edad_declarada_meses": meses,
+            "edad_declarada_fecha": fecha,
         }
 
     def _guardar(self) -> None:

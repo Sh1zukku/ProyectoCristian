@@ -1,6 +1,7 @@
 """Buscador de clientes y animales: el panel izquierdo de cada sesión."""
 
 from dataclasses import dataclass
+from html import escape
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer
@@ -172,7 +173,7 @@ def _item_cliente(resultado: Resultado) -> QTreeWidgetItem:
         texto += " (dado de baja)"
     item = QTreeWidgetItem([texto])
     item.setData(0, _ROL, ("cliente", cliente.id))
-    item.setToolTip(0, texto)
+    item.setToolTip(0, f"<span>{escape(texto)}</span>")  # la ayuda siempre admite HTML
     if not cliente.activo:
         item.setForeground(0, Qt.GlobalColor.gray)
     for paciente in resultado.pacientes:

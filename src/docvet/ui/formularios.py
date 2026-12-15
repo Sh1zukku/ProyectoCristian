@@ -11,6 +11,9 @@ from docvet.ui.errores import traducir_validacion
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN, CamposClaveNueva
 
 ETIQUETAS_NUEVO_USUARIO = {"username": "Usuario", "nombre": "Nombre", "clave": "Contraseña"}
+# Se tienen que leer con el tema claro y con el oscuro de Windows.
+COLOR_ERROR = "#e5484d"
+FONDO_MARCA = "#b00020"
 AYUDA_USERNAME = "Minúsculas, números, punto, guion o guion bajo (3 a 50)."
 
 
@@ -19,7 +22,7 @@ def etiqueta_mensaje() -> QLabel:
     etiqueta = QLabel()
     etiqueta.setObjectName("mensaje")
     etiqueta.setWordWrap(True)
-    etiqueta.setStyleSheet("color: #b00020;")
+    etiqueta.setStyleSheet(f"color: {COLOR_ERROR};")
     return etiqueta
 
 
@@ -37,7 +40,9 @@ def etiqueta_marca() -> QLabel:
     etiqueta = QLabel()
     etiqueta.setTextFormat(Qt.TextFormat.PlainText)
     etiqueta.setWordWrap(True)
-    etiqueta.setStyleSheet("color: #b00020; font-weight: bold;")
+    etiqueta.setStyleSheet(
+        f"background-color: {FONDO_MARCA}; color: white; font-weight: bold; padding: 4px 8px;"
+    )
     etiqueta.hide()
     return etiqueta
 

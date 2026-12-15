@@ -92,9 +92,10 @@ class FichaCliente(Ficha[DatosFichaCliente]):
         self.tabla_animales.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.tabla_animales.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tabla_animales.verticalHeader().setVisible(False)
-        self.tabla_animales.horizontalHeader().setSectionResizeMode(
-            len(_COLUMNAS) - 1, QHeaderView.ResizeMode.Stretch
-        )
+        self.tabla_animales.setWordWrap(False)
+        columnas = self.tabla_animales.horizontalHeader()
+        columnas.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        columnas.setSectionResizeMode(len(_COLUMNAS) - 1, QHeaderView.ResizeMode.Stretch)
         self.tabla_animales.itemDoubleClicked.connect(self._abrir_animal)
 
         self.boton_nuevo_animal.hide()
@@ -158,7 +159,6 @@ class FichaCliente(Ficha[DatosFichaCliente]):
                 item = QTableWidgetItem(valor)
                 item.setData(Qt.ItemDataRole.UserRole, paciente.id)
                 self.tabla_animales.setItem(fila, columna, item)
-        self.tabla_animales.resizeColumnsToContents()
 
     # --- Acciones ---
 
