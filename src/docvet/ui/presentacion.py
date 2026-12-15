@@ -1,7 +1,12 @@
-"""Cómo se presentan los usuarios y los permisos en pantalla."""
+"""Cómo se presentan los usuarios, los clientes y los animales en pantalla."""
+
+from datetime import date
 
 from docvet.auth.permisos import Permiso
+from docvet.models.cliente import Cliente
+from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
+from docvet.services.edad import Edad
 
 # Colores oscuros: el nombre del usuario va en blanco encima.
 PALETA: tuple[str, ...] = (
@@ -35,3 +40,45 @@ def rol_de(usuario: Usuario) -> str:
     if usuario.es_veterinario:
         return "Veterinario"
     return "Usuario"
+
+
+def formatear_fecha(fecha: date) -> str:
+    return fecha.strftime("%d/%m/%Y")
+
+
+def nombre_cliente(cliente: Cliente) -> str:
+    return f"{cliente.apellido}, {cliente.nombre}"
+
+
+def describir_edad(edad: Edad | None) -> str:
+    if edad is None:
+        return "Edad desconocida"
+    partes = []
+    if edad.anios:
+        partes.append(f"{edad.anios} {'año' if edad.anios == 1 else 'años'}")
+    if edad.meses:
+        partes.append(f"{edad.meses} {'mes' if edad.meses == 1 else 'meses'}")
+    return " ".join(partes) or "Menos de 1 mes"
+
+
+def describir_sexo(sexo: Sexo, castrado: bool | None) -> str:
+    """``castrado`` en ``None`` es que no se sabe: no se menciona."""
+    if sexo is Sexo.DESCONOCIDO:
+        texto, separador, terminacion = "Sexo desconocido", ", ", "o"
+    elif sexo is Sexo.HEMBRA:
+        texto, separador, terminacion = "Hembra", " ", "a"
+    else:
+        texto, separador, terminacion = "Macho", " ", "o"
+    if castrado is None:
+        return texto
+    return f"{texto}{separador}{'castrad' if castrado else 'enter'}{terminacion}"
+
+
+def estado_paciente(paciente: Paciente) -> str:
+    """Las marcas del encabezado; vacío si el animal está activo y vivo."""
+    marcas = []
+    if paciente.fallecido and paciente.fecha_fallecimiento is not None:
+        marcas.append(f"FALLECIDO ({formatear_fecha(paciente.fecha_fallecimiento)})")
+    if not paciente.activo:
+        marcas.append("DADO DE BAJA")
+    return " · ".join(marcas)

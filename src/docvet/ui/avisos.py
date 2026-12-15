@@ -6,7 +6,7 @@ reemplazan por un doble que no bloquea.
 
 from typing import Protocol
 
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QInputDialog, QMessageBox, QWidget
 
 _TITULO = "DocVet"
 
@@ -17,6 +17,10 @@ class Avisos(Protocol):
     def informar(self, parent: QWidget | None, texto: str) -> None: ...
 
     def confirmar(self, parent: QWidget | None, texto: str) -> bool: ...
+
+    def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:
+        """El motivo escrito (puede ser vacío), o ``None`` si se canceló."""
+        ...
 
     def mostrar_clave_recuperacion(self, parent: QWidget | None, clave: str) -> None: ...
 
@@ -39,6 +43,10 @@ class AvisosQt:
             QMessageBox.StandardButton.No,
         )
         return respuesta == QMessageBox.StandardButton.Yes
+
+    def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:
+        motivo, aceptado = QInputDialog.getMultiLineText(parent, _TITULO, texto)
+        return motivo if aceptado else None
 
     def mostrar_clave_recuperacion(self, parent: QWidget | None, clave: str) -> None:
         from docvet.ui.widgets.clave_recuperacion import ClaveRecuperacionDialogo

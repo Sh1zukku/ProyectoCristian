@@ -6,6 +6,7 @@ revierte al terminar el test.
 """
 
 from collections.abc import Callable, Iterator
+from datetime import date
 
 import pytest
 from PySide6.QtCore import QEvent
@@ -15,9 +16,13 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from docvet.config import Settings
+from docvet.models.cliente import Cliente
+from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
-from docvet.services.esquemas import NuevoUsuario
+from docvet.services.clientes import crear_cliente
+from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
+from docvet.services.pacientes import crear_paciente
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ventana_principal import VentanaPrincipal
@@ -25,6 +30,17 @@ from tests.ui.soporte import AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
+DATOS_CLIENTE = DatosCliente(
+    nombre="Laura", apellido="Gómez", telefono="11-4455-6677", dni_cuit="20123456"
+)
+DATOS_PACIENTE = DatosPaciente(
+    nombre="Toby",
+    especie="Perro",
+    raza="Caniche",
+    sexo=Sexo.MACHO,
+    castrado=True,
+    fecha_nacimiento=date(2019, 9, 1),
+)
 
 
 @pytest.fixture
@@ -70,6 +86,18 @@ def propietario(primer_arranque_ui: PropietarioCreado) -> Usuario:
 def empleado(contexto: ContextoApp, propietario: Usuario) -> Usuario:
     with contexto.transaccion() as session:
         return crear_usuario(session, propietario, DATOS_EMPLEADO)
+
+
+@pytest.fixture
+def cliente(contexto: ContextoApp, propietario: Usuario) -> Cliente:
+    with contexto.transaccion() as session:
+        return crear_cliente(session, propietario, DATOS_CLIENTE)
+
+
+@pytest.fixture
+def paciente(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> Paciente:
+    with contexto.transaccion() as session:
+        return crear_paciente(session, propietario, cliente.id, DATOS_PACIENTE)
 
 
 class VentanaDePrueba(VentanaPrincipal):

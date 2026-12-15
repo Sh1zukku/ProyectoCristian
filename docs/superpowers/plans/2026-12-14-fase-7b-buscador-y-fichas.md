@@ -42,7 +42,7 @@
 - **Textos:** castellano rioplatense con voseo, sin trazas.
 - **Tests:**
   - La base de test tiene que estar levantada (`docker compose up -d`).
-  - Las pruebas se corren con `export VIRTUAL_ENV= && uv run pytest tests/ui -sesion`, y la suite completa con `uv run pytest`.
+  - Las pruebas se corren con `export VIRTUAL_ENV= && uv run pytest tests/ui -v`, y la suite completa con `uv run pytest`.
   - `uv run ruff check` y `uv run ruff format --check` tienen que pasar en verde.
 
 ## Review Focus
@@ -77,7 +77,7 @@
   - La fixture `cliente(contexto, propietario) -> Cliente`, creado con `crear_cliente` y `DatosCliente(nombre="Laura", apellido="Gómez", telefono="11-4455-6677", dni_cuit="20123456")`.
   - La fixture `paciente(contexto, propietario, cliente) -> Paciente`, creado con `crear_paciente` y `DatosPaciente(nombre="Toby", especie="Perro", raza="Caniche", sexo=Sexo.MACHO, castrado=True, fecha_nacimiento=date(2019, 9, 1))`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/ui/test_presentacion.py (agregar)
@@ -142,10 +142,10 @@ def test_construir_devuelve_los_errores_con_etiquetas():
 # ETIQUETAS = {"nombre": "Nombre", "apellido": "Apellido"} al principio del archivo.
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_presentacion.py tests/ui/test_formularios.py -sesion`. Expected: FAIL (`ImportError` de `describir_edad` y `construir`).
-- [ ] **Step 3: Implement** las funciones con las firmas de arriba, `pedir_motivo` en `Avisos`, `AvisosQt` y `AvisosFalsos`, y las fixtures `cliente` y `paciente`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -sesion`. Expected: PASS (todo lo de la 7a sigue en verde).
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: piezas de presentación, pedir motivo y construir DTOs"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_presentacion.py tests/ui/test_formularios.py -v`. Expected: FAIL (`ImportError` de `describir_edad` y `construir`).
+- [x] **Step 3: Implement** las funciones con las firmas de arriba, `pedir_motivo` en `Avisos`, `AvisosQt` y `AvisosFalsos`, y las fixtures `cliente` y `paciente`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS (todo lo de la 7a sigue en verde).
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: piezas de presentación, pedir motivo y construir DTOs"`
 
 ---
 
@@ -230,9 +230,9 @@ def test_editar_guarda_y_avisa_a_la_ventana(qtbot, contexto, ventana, propietari
         assert obtener_cliente(s, propietario, cliente.id).observaciones == "Paga con transferencia"
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -sesion`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.cliente_dialogo`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.cliente_dialogo`).
 - [ ] **Step 3: Implement** `ClienteDialogo` en un `QFormLayout`, con las etiquetas de `ETIQUETAS_CLIENTE`. Agregar `datos_modificados = Signal()` a `SesionUsuario`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui/test_cliente_dialogo.py -v`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Fase 7b: diálogo de cliente"`
 
 ---
@@ -331,9 +331,9 @@ def test_fallecimiento_antes_del_nacimiento_muestra_el_error(qtbot, ventana, pro
     # fecha 2019-01-01 → mensaje "La fecha de fallecimiento es anterior al nacimiento."
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -sesion`. Expected: FAIL (`ModuleNotFoundError`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: FAIL (`ModuleNotFoundError`).
 - [ ] **Step 3: Implement** los dos diálogos. `QDate` se convierte con `campo.date().toPython()`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui/test_paciente_dialogo.py -v`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Fase 7b: diálogos de animal y de fallecimiento"`
 
 ---
@@ -479,9 +479,9 @@ def test_recarga_automatica_con_la_base_caida_no_abre_modales(
     assert f.valores["telefono"].text() == "11-4455-6677"
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_cliente.py -sesion`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_cliente`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_cliente.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_cliente`).
 - [ ] **Step 3: Implement** `FichaCliente`, `abrir_cliente` y el esqueleto de `abrir_paciente`. La función `base_caida` ya está en `tests/ui/soporte.py`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Fase 7b: ficha del cliente"`
 
 ---
@@ -588,9 +588,9 @@ def test_error_del_servicio_se_muestra_sin_cerrar_la_ficha(
     # y, por el refresco del usuario, boton_baja queda oculto
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_animal.py -sesion`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_animal`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_animal.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_animal`).
 - [ ] **Step 3: Implement** `FichaAnimal` y `abrir_paciente`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Fase 7b: ficha del animal"`
 
 ---
@@ -724,9 +724,9 @@ def test_busqueda_con_la_base_caida_no_abre_modales(
     # → avisos.errores == [], b.estado.text().startswith("No se pudo buscar:")
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_buscador.py -sesion`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.buscador`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_buscador.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.buscador`).
 - [ ] **Step 3: Implement** el `Buscador` y conectalo en `SesionUsuario`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
 - [ ] **Step 5: Commit** `git commit -m "Fase 7b: buscador de clientes y animales"`
 
 ---
@@ -760,9 +760,9 @@ def test_excepthook_registra_y_muestra_el_mensaje_generico(caplog):
     assert "detalle interno" in caplog.text
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_app.py -sesion`. Expected: FAIL (`ImportError: crear_excepthook`).
+- [ ] **Step 2: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: FAIL (`ImportError: crear_excepthook`).
 - [ ] **Step 3: Implement** `crear_excepthook` e instalarlo en `main()`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui/test_app.py -sesion`. Expected: PASS.
+- [ ] **Step 4: Run** `uv run pytest tests/ui/test_app.py -v`. Expected: PASS.
 - [ ] **Step 5: Update** `docs/PLAN.md`. Bajo la línea "7a completada", agregar:
   - "**7b completada (fecha):** buscador, fichas del cliente y del animal en pestañas, alta, edición, baja, reactivación y fallecimiento. Plan en `docs/superpowers/plans/2026-12-14-fase-7b-buscador-y-fichas.md`."
   - Una nota para la 7c: las secciones de `FichaAnimal.secciones` se reemplazan por las reales. Las recargas automáticas usan la etiqueta `estado` y no modales, y las acciones emiten `sesion.datos_modificados`.

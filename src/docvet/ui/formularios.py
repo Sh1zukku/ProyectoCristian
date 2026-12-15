@@ -1,6 +1,8 @@
 """Ayudas comunes a los formularios: armar DTOs y mostrar errores en línea."""
 
-from pydantic import ValidationError
+from collections.abc import Mapping
+
+from pydantic import BaseModel, ValidationError
 from PySide6.QtWidgets import QLabel
 
 from docvet.services.esquemas import NuevoUsuario
@@ -20,11 +22,19 @@ def etiqueta_mensaje() -> QLabel:
     return etiqueta
 
 
+def construir[M: BaseModel](
+    modelo: type[M], valores: Mapping[str, object], etiquetas: Mapping[str, str]
+) -> M | str:
+    """Devuelve el DTO, o los mensajes de error en castellano, uno por renglón."""
+    try:
+        return modelo.model_validate(dict(valores))
+    except ValidationError as error:
+        return "\n".join(traducir_validacion(error, etiquetas))
+
+
 def leer_nuevo_usuario(username: str, nombre: str, claves: CamposClaveNueva) -> NuevoUsuario | str:
     """Devuelve el DTO, o el mensaje de error en castellano si algo no valida."""
     if not claves.coinciden():
         return MENSAJE_NO_COINCIDEN
-    try:
-        return NuevoUsuario(username=username, nombre=nombre, clave=claves.clave())
-    except ValidationError as error:
-        return "\n".join(traducir_validacion(error, ETIQUETAS_NUEVO_USUARIO))
+    valores = {"username": username, "nombre": nombre, "clave": claves.clave()}
+    return construir(NuevoUsuario, valores, ETIQUETAS_NUEVO_USUARIO)
