@@ -69,3 +69,13 @@ def test_limpiar_borra_la_carpeta():
 )
 def test_formatear_tamano(cantidad: int, texto: str):
     assert formatear_tamano(cantidad) == texto
+
+
+def test_la_copia_temporal_es_de_solo_lectura_y_se_borra_igual():
+    """Lo que se guardara encima se perdería al salir: el programa tiene que avisar."""
+    temporales = Temporales()
+    ruta = temporales.guardar(7, "informe.docx", b"1")
+    with pytest.raises(PermissionError):
+        ruta.write_bytes(b"2")
+    temporales.limpiar()
+    assert not ruta.exists()

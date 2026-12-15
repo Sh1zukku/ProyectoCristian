@@ -6,6 +6,7 @@ sesión queda registrado a nombre de su usuario.
 """
 
 from collections.abc import Callable
+from html import escape
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
@@ -126,13 +127,22 @@ class SesionUsuario(QWidget):
         return ficha
 
     def abrir_consulta(self, paciente_id: int, consulta_id: int | None = None) -> ConsultaPestana:
-        """Sin ``consulta_id``, una nueva: hay un solo borrador por animal."""
+        """Sin ``consulta_id``, una nueva: hay un solo borrador por animal.
+
+        Si ya estaba abierta y sin cambios, se vuelve a leer: pudo quedar vieja.
+        """
         nueva = consulta_id is None
         clave = f"consulta-nueva:{paciente_id}" if nueva else f"consulta:{consulta_id}"
+        abierta = self._claves.get(clave)
         pestana = self.abrir_pestana(
             clave, "Consulta", lambda: ConsultaPestana(self, paciente_id, consulta_id)
         )
         assert isinstance(pestana, ConsultaPestana)
+        if pestana is abierta and not pestana.tiene_cambios():
+            pestana.recargar()
+        # El título lleva solo el nombre del animal. La ayuda siempre admite HTML.
+        ayuda = f"<span>{escape(pestana.etiqueta_paciente.text())}</span>"
+        self.pestanas.setTabToolTip(self.pestanas.indexOf(pestana), ayuda)
         self.titular(pestana, pestana.titulo())
         return pestana
 

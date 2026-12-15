@@ -15,9 +15,20 @@ def campo_fecha(hasta: date | None = None) -> QDateEdit:
 
 def fijar_tope(campo: QDateEdit, hasta: date | None) -> None:
     """Pone la fecha en ``hasta`` (hoy si es ``None``) y no deja pasarla."""
-    tope = _a_qdate(hasta) if hasta is not None else QDate.currentDate()
-    campo.setMaximumDate(tope)
-    campo.setDate(tope)
+    campo.setMaximumDate(_tope(hasta))
+    campo.setDate(_tope(hasta))
+
+
+def actualizar_tope(campo: QDateEdit, hasta: date | None) -> bool:
+    """Como ``fijar_tope``, sin cambiar la fecha elegida. Devuelve si el tope cambió."""
+    if campo.maximumDate() == _tope(hasta):
+        return False
+    campo.setMaximumDate(_tope(hasta))
+    return True
+
+
+def _tope(hasta: date | None) -> QDate:
+    return _a_qdate(hasta) if hasta is not None else QDate.currentDate()
 
 
 def _campo(fecha: QDate) -> QDateEdit:

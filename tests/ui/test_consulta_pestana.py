@@ -1,10 +1,10 @@
 """Pestaña de consulta: carga, edición, cambios sin guardar y conflictos."""
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
 from pytestqt.qtbot import QtBot
 
@@ -24,7 +24,7 @@ from docvet.services.usuarios import asignar_permisos, dar_de_baja, definir_vete
 from docvet.ui.consulta_pestana import ETIQUETAS_CONSULTA, ConsultaPestana
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ficha_animal import FichaAnimal
-from docvet.ui.widgets.fecha import fijar_fecha, leer_fecha
+from docvet.ui.widgets.fecha import fijar_fecha, fijar_tope, leer_fecha
 from tests.ui.conftest import VentanaDePrueba, datos_consulta
 from tests.ui.soporte import AvisosFalsos, base_caida
 
@@ -402,3 +402,104 @@ def test_base_caida_al_abrir(
     p = sesion.abrir_consulta(paciente.id)
     assert p.mensaje.text() and not p.boton_guardar.isEnabled()
     assert not p.tiene_cambios() and avisos.errores == []
+
+
+def test_reabrir_sin_cambios_vuelve_a_leer(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    consulta: Consulta,
+    avisos: AvisosFalsos,
+):
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(paciente.id, consulta.id)
+    editar_por_otro(contexto, propietario, consulta)
+    assert sesion.abrir_consulta(paciente.id, consulta.id) is p
+    assert leido(p, "historia") == "Otra" and not p.tiene_cambios()
+    escribir(p, "historia", "Otra, y la mía")
+    p.boton_guardar.click()
+    assert avisos.confirmaciones == [] and sesion.pestanas.indexOf(p) == -1
+
+
+def test_reabrir_con_cambios_conserva_el_borrador(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    consulta: Consulta,
+):
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(paciente.id, consulta.id)
+    escribir(p, "historia", "Mía")
+    editar_por_otro(contexto, propietario, consulta)
+    sesion.abrir_consulta(paciente.id, consulta.id)
+    assert leido(p, "historia") == "Mía" and p.tiene_cambios()
+
+
+def test_reabrir_cuando_ya_hay_veterinarios_deja_guardar(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+):
+    with contexto.transaccion() as s:
+        definir_veterinario(s, propietario, propietario.id, es_veterinario=False)
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(paciente.id)
+    with contexto.transaccion() as s:
+        definir_veterinario(s, propietario, propietario.id, es_veterinario=True)
+    sesion.abrir_consulta(paciente.id)
+    assert p.boton_guardar.isEnabled() and p.mensaje.text() == ""
+
+
+def _abierta_ayer(p: ConsultaPestana) -> date:
+    """Deja la pestaña como si se hubiera abierto ayer."""
+    ayer = date.today() - timedelta(days=1)
+    fijar_tope(p.campo_fecha, ayer)
+    p._al_abrir = p.valores()
+    return ayer
+
+
+def test_al_dia_siguiente_una_nueva_sin_cambios_pasa_a_hoy(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    activar: Callable[[], None],
+):
+    p = ventana.abrir(propietario).abrir_consulta(paciente.id)
+    _abierta_ayer(p)
+    activar()
+    assert leer_fecha(p.campo_fecha) == date.today()
+    assert p.campo_fecha.maximumDate() == QDate.currentDate() and not p.tiene_cambios()
+
+
+def test_al_dia_siguiente_un_borrador_conserva_su_fecha_y_se_puede_elegir_hoy(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    activar: Callable[[], None],
+):
+    p = ventana.abrir(propietario).abrir_consulta(paciente.id)
+    ayer = _abierta_ayer(p)
+    escribir(p, "motivo_consulta", "Tos")
+    activar()
+    assert leer_fecha(p.campo_fecha) == ayer and leido(p, "motivo_consulta") == "Tos"
+    assert p.campo_fecha.maximumDate() == QDate.currentDate()
+
+
+def test_dice_de_quien_es_el_animal(
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, paciente: Paciente
+):
+    """Dos animales pueden llamarse igual, y las pestañas llevan solo el nombre."""
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(paciente.id)
+    assert p.etiqueta_paciente.text() == "Toby · Perro, Caniche · Cliente: Gómez, Laura"
+    assert p.etiqueta_paciente.textFormat() == Qt.TextFormat.PlainText
+    ayuda = sesion.pestanas.tabToolTip(sesion.pestanas.indexOf(p))
+    assert ayuda == "<span>Toby · Perro, Caniche · Cliente: Gómez, Laura</span>"

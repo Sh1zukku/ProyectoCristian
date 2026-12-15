@@ -4,6 +4,7 @@ Los diálogos pasan por un ``Archivos``, como los modales por ``Avisos``: los te
 lo reemplazan por un doble que no bloquea ni abre programas.
 """
 
+import stat
 import tempfile
 from pathlib import Path, PureWindowsPath
 from typing import Protocol
@@ -89,6 +90,8 @@ class Temporales:
         # cortado no pasa el largo máximo de una ruta.
         ruta = subcarpeta / f"{adjunto_id}-{original.stem[:_LARGO_NOMBRE]}{original.suffix}"
         ruta.write_bytes(contenido)
+        # De solo lectura: lo que se guardara encima se perdería al salir, sin aviso.
+        ruta.chmod(stat.S_IREAD)
         return ruta
 
     def limpiar(self) -> None:

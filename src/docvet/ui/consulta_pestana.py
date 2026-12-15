@@ -5,6 +5,7 @@ de la ficha para poder mirar el historial mientras se escribe.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -25,17 +26,20 @@ from PySide6.QtWidgets import (
 from sqlalchemy.orm import Session
 
 from docvet.errores import ConsultaModificada
+from docvet.models.cliente import Cliente
 from docvet.models.clinica import Consulta, SistemaCorporal
 from docvet.models.paciente import Paciente
+from docvet.services.clientes import obtener_cliente
 from docvet.services.clinica import editar_consulta, obtener_consulta, registrar_consulta
 from docvet.services.esquemas import DatosConsulta
 from docvet.services.pacientes import obtener_paciente
 from docvet.services.usuarios import listar_veterinarios
-from docvet.ui.formularios import construir, etiqueta_mensaje
-from docvet.ui.presentacion import formatear_decimal, formatear_fecha
+from docvet.ui.formularios import construir, etiqueta_mensaje, etiqueta_valor
+from docvet.ui.presentacion import formatear_decimal, formatear_fecha, nombre_cliente
 from docvet.ui.widgets.examen_sistemas import ExamenSistemas
 from docvet.ui.widgets.fecha import (
     CampoFechaOpcional,
+    actualizar_tope,
     campo_fecha,
     fijar_fecha,
     fijar_tope,
@@ -89,6 +93,7 @@ MENSAJE_SIN_VETERINARIOS = "No hay veterinarios activos. El propietario los defi
 @dataclass(frozen=True)
 class _Leido:
     paciente: Paciente
+    cliente: Cliente
     veterinarios: list[tuple[int, str]]
     consulta: Consulta | None
     # El de la consulta, que puede no estar más en la lista.
@@ -107,10 +112,13 @@ class ConsultaPestana(QWidget):
         self.consulta_id = consulta_id
         self._titulo = "Consulta"
         self._version = 0
+        self._fallecimiento: date | None = None
         # Lo que había al abrir; ``None`` hasta que se pudo leer.
         self._al_abrir: dict[str, object] | None = None
         self._cargando = False
 
+        # Dos animales pueden llamarse igual: dice también de quién es.
+        self.etiqueta_paciente = etiqueta_valor()
         self.campo_fecha = campo_fecha()
         self.combo_veterinario = QComboBox()
         sin_rueda(self.combo_veterinario)
@@ -139,11 +147,13 @@ class ConsultaPestana(QWidget):
         pie.addWidget(self.boton_guardar)
 
         disposicion = QVBoxLayout(self)
+        disposicion.addWidget(self.etiqueta_paciente)
         disposicion.addLayout(cabecera)
         disposicion.addWidget(self.subpestanas, 1)
         disposicion.addLayout(pie)
 
         self._conectar_cambios()
+        self.sesion.actor_actualizado.connect(self._actualizar_tope)
         self.recargar()
 
     # --- Armado ---
@@ -224,8 +234,10 @@ class ConsultaPestana(QWidget):
         if self.consulta_id is not None:
             consulta = obtener_consulta(session, actor, self.consulta_id)
             veterinario = (consulta.veterinario_id, consulta.veterinario.nombre)
+        paciente = obtener_paciente(session, actor, self.paciente_id)
         return _Leido(
-            paciente=obtener_paciente(session, actor, self.paciente_id),
+            paciente=paciente,
+            cliente=obtener_cliente(session, actor, paciente.cliente_id),
             veterinarios=[(v.id, v.nombre) for v in listar_veterinarios(session, actor)],
             consulta=consulta,
             veterinario=veterinario,
@@ -234,7 +246,13 @@ class ConsultaPestana(QWidget):
     def _mostrar(self, leido: _Leido) -> None:
         consulta = leido.consulta
         # Después del fallecimiento no hay consultas.
-        fijar_tope(self.campo_fecha, leido.paciente.fecha_fallecimiento)
+        self._fallecimiento = leido.paciente.fecha_fallecimiento
+        fijar_tope(self.campo_fecha, self._fallecimiento)
+        raza = f", {leido.paciente.raza}" if leido.paciente.raza else ""
+        self.etiqueta_paciente.setText(
+            f"{leido.paciente.nombre} · {leido.paciente.especie}{raza} · "
+            f"Cliente: {nombre_cliente(leido.cliente)}"
+        )
         self.combo_veterinario.clear()
         for veterinario_id, nombre in leido.veterinarios:
             self.combo_veterinario.addItem(nombre, veterinario_id)
@@ -252,6 +270,20 @@ class ConsultaPestana(QWidget):
         for campo, widget in self.campos.items():
             _fijar(widget, None if consulta is None else getattr(consulta, campo))
         self.examen.fijar([] if consulta is None else consulta.sistemas)
+
+    def _actualizar_tope(self) -> None:
+        """Si la pestaña quedó abierta desde ayer, hoy también se puede elegir.
+
+        Corre al activarse la ventana. La fecha de un borrador no se toca; la de una
+        consulta nueva sin empezar pasa a hoy.
+        """
+        if self._al_abrir is None:
+            return
+        sin_empezar = self.consulta_id is None and not self.tiene_cambios()
+        if actualizar_tope(self.campo_fecha, self._fallecimiento) and sin_empezar:
+            fijar_tope(self.campo_fecha, self._fallecimiento)
+            self._al_abrir = self.valores()
+            self._cambio()
 
     def _elegir_veterinario(self, veterinario_id: int, nombre: str) -> None:
         indice = self.combo_veterinario.findData(veterinario_id)
