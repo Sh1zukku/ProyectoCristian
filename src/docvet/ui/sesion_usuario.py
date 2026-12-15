@@ -23,6 +23,7 @@ from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
 from docvet.ui.usuarios import UsuariosPestana
 
 _ANCHOS_INICIALES = [340, 860]  # buscador y fichas
+MARCA_CAMBIOS = "● "
 MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
 
 
@@ -96,14 +97,18 @@ class SesionUsuario(QWidget):
         return widget
 
     def titular(self, widget: QWidget, titulo: str) -> None:
-        """Cambia el título de una pestaña; no hace nada si no está abierta."""
+        """Cambia el título de una pestaña; no hace nada si no está abierta.
+
+        Si tiene cambios sin guardar, el título va precedido por ●.
+        """
         indice = self.pestanas.indexOf(widget)
         if indice >= 0:
-            self.pestanas.setTabText(indice, sin_atajo(titulo))
+            marca = MARCA_CAMBIOS if _tiene_cambios(widget) else ""
+            self.pestanas.setTabText(indice, marca + sin_atajo(titulo))
 
     def _titulo(self, indice: int) -> str:
-        """El título como se ve, para usarlo en los avisos."""
-        return self.pestanas.tabText(indice).replace("&&", "&")
+        """El título como se ve y sin la marca de cambios, para usarlo en los avisos."""
+        return self.pestanas.tabText(indice).removeprefix(MARCA_CAMBIOS).replace("&&", "&")
 
     def abrir_cliente(self, cliente_id: int) -> FichaCliente:
         clave = f"cliente:{cliente_id}"
@@ -143,15 +148,33 @@ class SesionUsuario(QWidget):
     # --- Acciones y usuario vigente ---
 
     def intentar[T](
-        self, accion: Callable[[Session], T], *, mostrar: Callable[[str], None] | None = None
+        self,
+        accion: Callable[[Session], T],
+        *,
+        mostrar: Callable[[str], None] | None = None,
+        al_error: Callable[[Exception], None] | None = None,
     ) -> Hecho[T] | None:
-        """Como ``ContextoApp.intentar``; si falta un permiso, revisa el usuario."""
+        """Como ``ContextoApp.intentar``; si falta un permiso, revisa el usuario.
 
-        def al_error(error: Exception) -> None:
+        ``al_error`` corre al final, con el error ya mostrado.
+        """
+
+        def revisar(error: Exception) -> None:
             if isinstance(error, PermisoDenegado):
                 self.verificar_usuario()
+            if al_error is not None:
+                al_error(error)
 
-        return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=al_error)
+        return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=revisar)
+
+    def confirmar_recarga(self, parent: QWidget, error: Exception) -> bool:
+        """Otra persona guardó antes: ¿recargar, perdiendo lo propio, o seguir editando?"""
+        return self.contexto.avisos.confirmar(
+            parent,
+            f"{error}\n\nSi recargás, se pierden los cambios que hiciste acá.",
+            aceptar="Recargar",
+            rechazar="Seguir editando",
+        )
 
     def verificar_usuario(self, *, silencioso: bool = False) -> bool:
         """Relee el usuario. Si lo dieron de baja, avisa y cierra la sesión.
@@ -194,6 +217,10 @@ class SesionUsuario(QWidget):
         return True
 
     # --- Cierre ---
+
+    @property
+    def cerrada(self) -> bool:
+        return self._cerrada
 
     def cerrar(self) -> bool:
         """Cierra la sesión. Si hay cambios sin guardar, pregunta antes."""

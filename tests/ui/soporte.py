@@ -19,6 +19,8 @@ class AvisosFalsos:
         self.confirmaciones: list[str] = []
         self.claves: list[str] = []
         self.motivos: list[str] = []
+        # Los textos (aceptar, rechazar) de cada confirmación.
+        self.botones: list[tuple[str | None, str | None]] = []
         self.respuesta_confirmar = True
         self.respuesta_motivo: str | None = "Se mudó"
 
@@ -28,8 +30,16 @@ class AvisosFalsos:
     def informar(self, parent: QWidget | None, texto: str) -> None:
         self.informes.append(texto)
 
-    def confirmar(self, parent: QWidget | None, texto: str) -> bool:
+    def confirmar(
+        self,
+        parent: QWidget | None,
+        texto: str,
+        *,
+        aceptar: str | None = None,
+        rechazar: str | None = None,
+    ) -> bool:
         self.confirmaciones.append(texto)
+        self.botones.append((aceptar, rechazar))
         return self.respuesta_confirmar
 
     def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:

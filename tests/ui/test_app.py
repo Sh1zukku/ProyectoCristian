@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import QTranslator
+from PySide6.QtWidgets import QApplication, QMessageBox
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
@@ -14,6 +16,7 @@ from docvet.app import (
     cargar_entorno,
     crear_excepthook,
     hay_que_hacer_primer_arranque,
+    instalar_traduccion,
     verificar_base,
 )
 from docvet.db.sesion import crear_engine
@@ -111,3 +114,18 @@ def test_excepthook_deja_pasar_ctrl_c(monkeypatch: pytest.MonkeyPatch):
     avisos = AvisosFalsos()
     crear_excepthook(avisos)(KeyboardInterrupt, KeyboardInterrupt(), None)
     assert recibidos == [KeyboardInterrupt] and avisos.errores == []
+
+
+def test_los_botones_de_qt_salen_en_castellano(qapp: QApplication):
+    assert instalar_traduccion(qapp) is True
+    traductor = qapp.findChild(QTranslator)
+    assert traductor is not None
+    try:
+        boton = QMessageBox.StandardButton
+        cuadro = QMessageBox()
+        cuadro.setStandardButtons(boton.Yes | boton.No | boton.Cancel)
+        textos = {b.text().replace("&", "") for b in cuadro.buttons()}
+        assert textos == {"Sí", "No", "Cancelar"}
+    finally:
+        qapp.removeTranslator(traductor)
+        traductor.deleteLater()

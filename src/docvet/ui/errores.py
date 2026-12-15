@@ -43,7 +43,10 @@ def mensaje_de_error(error: Exception, etiquetas: Mapping[str, str] | None = Non
 def _traducir(detalle: Mapping[str, Any], etiquetas: Mapping[str, str]) -> str:
     tipo: str = detalle["type"]
     if tipo == "value_error":
-        return str(detalle["msg"]).removeprefix(_PREFIJO_VALUE_ERROR)
+        mensaje = str(detalle["msg"]).removeprefix(_PREFIJO_VALUE_ERROR)
+        # El mensaje no dice en cuál de las partes está (por ejemplo, en qué sistema).
+        parte = etiquetas.get(_clave_de_parte(detalle))
+        return mensaje if parte is None else f"{parte}: {mensaje}"
 
     campo = _campo(detalle, etiquetas)
     ctx = detalle.get("ctx") or {}
@@ -57,11 +60,13 @@ def _traducir(detalle: Mapping[str, Any], etiquetas: Mapping[str, str]) -> str:
         return f"{campo}: tiene que tener al menos {minimo} caracteres."
     if tipo in {"string_too_long", "too_long"}:
         return f"{campo}: tiene como máximo {ctx.get('max_length')} caracteres."
+    if tipo == "decimal_max_places":
+        return f"{campo}: tiene como máximo {ctx.get('decimal_places')} decimales."
     if tipo == "string_pattern_mismatch":
         return f"{campo}: no tiene un formato válido."
     if tipo.startswith(("greater_than", "less_than")):
         return f"{campo}: está fuera del rango permitido."
-    if tipo in {"int_parsing", "decimal_parsing", "float_parsing"}:
+    if tipo in {"int_parsing", "decimal_parsing", "float_parsing", "finite_number"}:
         return f"{campo}: tiene que ser un número."
     if tipo.startswith("date_"):
         return f"{campo}: no es una fecha válida."
@@ -73,4 +78,10 @@ def _campo(detalle: Mapping[str, Any], etiquetas: Mapping[str, str]) -> str:
     if not loc:
         return _CAMPO_SIN_NOMBRE
     nombre = str(loc[0])
-    return etiquetas.get(nombre, nombre)
+    return etiquetas.get(_clave_de_parte(detalle)) or etiquetas.get(nombre, nombre)
+
+
+def _clave_de_parte(detalle: Mapping[str, Any]) -> str:
+    """``"sistemas.ojos"`` para un error adentro de un campo compuesto; si no, vacío."""
+    loc = detalle.get("loc") or ()
+    return ".".join(str(parte) for parte in loc[:2]) if len(loc) >= 2 else ""

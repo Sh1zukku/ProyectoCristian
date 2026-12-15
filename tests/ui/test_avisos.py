@@ -89,3 +89,12 @@ def test_pedir_motivo(
     monkeypatch.setattr(QInputDialog, "exec", abrir)
     assert AvisosQt().pedir_motivo(None, TEXTO) == esperado
     assert etiquetas == [(TEXTO, Qt.TextFormat.PlainText)]
+
+
+def test_confirmar_con_textos_propios(cuadros: list[QMessageBox]):
+    AvisosQt().confirmar(None, "x", aceptar="Recargar", rechazar="Seguir editando")
+    (cuadro,) = cuadros
+    si = cuadro.button(QMessageBox.StandardButton.Yes)
+    no = cuadro.button(QMessageBox.StandardButton.No)
+    assert (si.text(), no.text()) == ("Recargar", "Seguir editando")
+    assert cuadro.defaultButton() is no

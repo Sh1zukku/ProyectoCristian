@@ -13,7 +13,7 @@ from pathlib import Path
 from types import TracebackType
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QLibraryInfo, QLocale, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import OperationalError
@@ -69,6 +69,16 @@ def preparar_contexto(settings: Settings, avisos: Avisos) -> ContextoApp:
     return ContextoApp(settings=settings, fabrica=crear_fabrica_de_sesiones(engine), avisos=avisos)
 
 
+def instalar_traduccion(app: QApplication) -> bool:
+    """Los textos propios de Qt («Sí», «Cancelar», los menús de edición…) en castellano."""
+    traductor = QTranslator(app)
+    carpeta = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    if not traductor.load(QLocale("es_AR"), "qtbase", "_", carpeta):
+        traductor.deleteLater()
+        return False
+    return app.installTranslator(traductor)
+
+
 def hay_que_hacer_primer_arranque(contexto: ContextoApp) -> bool:
     with contexto.transaccion() as session:
         return not hay_usuarios(session)
@@ -121,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     # Sin sesiones se oculta la ventana y vuelve el login: la app sale de forma explícita.
     app.setQuitOnLastWindowClosed(False)
     _configurar_log()
+    if not instalar_traduccion(app):
+        logging.getLogger("docvet").warning("No se encontró la traducción de Qt al castellano")
     cargar_entorno(Path.cwd())
     avisos = AvisosQt()
     sys.excepthook = crear_excepthook(avisos)

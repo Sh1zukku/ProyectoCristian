@@ -7,7 +7,8 @@ import pytest
 from pydantic import ValidationError
 
 from docvet.errores import PermisoDenegado
-from docvet.services.esquemas import DatosPaciente, NuevoUsuario, validar_clave
+from docvet.models.clinica import SistemaCorporal
+from docvet.services.esquemas import DatosConsulta, DatosPaciente, NuevoUsuario, validar_clave
 from docvet.ui.errores import MENSAJE_INESPERADO, mensaje_de_error, traducir_validacion
 
 ETIQUETAS_USUARIO = {"username": "Usuario", "nombre": "Nombre", "clave": "Contraseña"}
@@ -75,3 +76,38 @@ def test_error_inesperado_da_mensaje_generico_y_lo_registra(caplog):
         except RuntimeError as error:
             assert mensaje_de_error(error) == MENSAJE_INESPERADO
     assert "detalle interno" in caplog.text
+
+
+def test_error_dentro_de_un_sistema_nombra_al_sistema():
+    with pytest.raises(ValidationError) as info:
+        DatosConsulta.model_validate(
+            {
+                "fecha_consulta": date.today(),
+                "veterinario_id": 1,
+                "motivo_consulta": "x",
+                "sistemas": {SistemaCorporal.OJOS: {"estado": "anormal", "hallazgos": " "}},
+            }
+        )
+    assert traducir_validacion(info.value, {"sistemas.ojos": "Ojos"}) == [
+        "Ojos: Indicá los hallazgos del sistema anormal."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("peso", "mensaje"),
+    [
+        ("12.5555", "Peso (kg): tiene como máximo 3 decimales."),
+        ("NaN", "Peso (kg): tiene que ser un número."),
+    ],
+)
+def test_decimales_de_mas_y_valores_no_finitos(peso: str, mensaje: str):
+    with pytest.raises(ValidationError) as info:
+        DatosConsulta.model_validate(
+            {
+                "fecha_consulta": date.today(),
+                "veterinario_id": 1,
+                "motivo_consulta": "x",
+                "peso_kg": peso,
+            }
+        )
+    assert traducir_validacion(info.value, {"peso_kg": "Peso (kg)"}) == [mensaje]

@@ -17,7 +17,16 @@ class Avisos(Protocol):
 
     def informar(self, parent: QWidget | None, texto: str) -> None: ...
 
-    def confirmar(self, parent: QWidget | None, texto: str) -> bool: ...
+    def confirmar(
+        self,
+        parent: QWidget | None,
+        texto: str,
+        *,
+        aceptar: str | None = None,
+        rechazar: str | None = None,
+    ) -> bool:
+        """``aceptar`` y ``rechazar`` reemplazan los textos «Sí» y «No»."""
+        ...
 
     def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:
         """El motivo escrito (puede ser vacío), o ``None`` si se canceló."""
@@ -39,10 +48,21 @@ class AvisosQt:
     def informar(self, parent: QWidget | None, texto: str) -> None:
         _cuadro(QMessageBox.Icon.Information, parent, texto).exec()
 
-    def confirmar(self, parent: QWidget | None, texto: str) -> bool:
+    def confirmar(
+        self,
+        parent: QWidget | None,
+        texto: str,
+        *,
+        aceptar: str | None = None,
+        rechazar: str | None = None,
+    ) -> bool:
         cuadro = _cuadro(QMessageBox.Icon.Question, parent, texto)
         cuadro.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         cuadro.setDefaultButton(QMessageBox.StandardButton.No)
+        if aceptar is not None:
+            cuadro.button(QMessageBox.StandardButton.Yes).setText(aceptar)
+        if rechazar is not None:
+            cuadro.button(QMessageBox.StandardButton.No).setText(rechazar)
         return cuadro.exec() == QMessageBox.StandardButton.Yes
 
     def pedir_motivo(self, parent: QWidget | None, texto: str) -> str | None:
