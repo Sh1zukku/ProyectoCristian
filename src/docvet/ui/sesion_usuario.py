@@ -15,8 +15,9 @@ from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.ui.contexto import ContextoApp, Hecho
+from docvet.ui.ficha_cliente import FichaCliente
 from docvet.ui.mi_cuenta import MiCuentaDialogo
-from docvet.ui.presentacion import color_de_usuario, rol_de
+from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
 from docvet.ui.usuarios import UsuariosPestana
 
 MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
@@ -80,15 +81,35 @@ class SesionUsuario(QWidget):
         if widget is None or self.pestanas.indexOf(widget) < 0:
             widget = crear()
             self._claves[clave] = widget
-            self.pestanas.addTab(widget, titulo)
+            self.pestanas.addTab(widget, sin_atajo(titulo))
         self.pestanas.setCurrentWidget(widget)
         return widget
+
+    def titular(self, widget: QWidget, titulo: str) -> None:
+        """Cambia el título de una pestaña; no hace nada si no está abierta."""
+        indice = self.pestanas.indexOf(widget)
+        if indice >= 0:
+            self.pestanas.setTabText(indice, sin_atajo(titulo))
+
+    def _titulo(self, indice: int) -> str:
+        """El título como se ve, para usarlo en los avisos."""
+        return self.pestanas.tabText(indice).replace("&&", "&")
+
+    def abrir_cliente(self, cliente_id: int) -> FichaCliente:
+        clave = f"cliente:{cliente_id}"
+        ficha = self.abrir_pestana(clave, "Cliente", lambda: FichaCliente(self, cliente_id))
+        assert isinstance(ficha, FichaCliente)
+        self.titular(ficha, ficha.titulo())  # al crearse todavía no tenía pestaña
+        return ficha
+
+    def abrir_paciente(self, paciente_id: int) -> QWidget:
+        raise NotImplementedError("La ficha del animal llega en la tarea 5.")
 
     def cerrar_pestana(self, indice: int) -> bool:
         widget = self.pestanas.widget(indice)
         if widget is None:
             return False
-        titulo = self.pestanas.tabText(indice)
+        titulo = self._titulo(indice)
         if _tiene_cambios(widget) and not self.contexto.avisos.confirmar(
             self, f"«{titulo}» tiene cambios sin guardar. ¿Cerrarla igual?"
         ):
@@ -100,7 +121,7 @@ class SesionUsuario(QWidget):
 
     def titulos_con_cambios(self) -> list[str]:
         return [
-            self.pestanas.tabText(i)
+            self._titulo(i)
             for i in range(self.pestanas.count())
             if _tiene_cambios(self.pestanas.widget(i))
         ]

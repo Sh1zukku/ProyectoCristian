@@ -42,6 +42,11 @@ def rol_de(usuario: Usuario) -> str:
     return "Usuario"
 
 
+def sin_atajo(texto: str) -> str:
+    """Escapa «&», que en títulos de pestañas y botones Qt toma como atajo de teclado."""
+    return texto.replace("&", "&&")
+
+
 def formatear_fecha(fecha: date) -> str:
     return fecha.strftime("%d/%m/%Y")
 

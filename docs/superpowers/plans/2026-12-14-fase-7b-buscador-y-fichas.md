@@ -381,7 +381,7 @@ def test_fallecimiento_antes_del_nacimiento_muestra_el_error(qtbot, ventana, pro
   - `abrir_cliente(cliente_id: int) -> FichaCliente`: hace `abrir_pestana(f"cliente:{id}", …)` con un título provisorio, y la ficha lo corrige al cargar.
   - `abrir_paciente(paciente_id: int) -> QWidget`: queda como esqueleto que la tarea 5 completa. En esta tarea solo hace falta que exista y que se pueda reemplazar con `monkeypatch`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_muestra_datos_y_animales(qtbot, ventana, propietario, cliente, paciente):
@@ -479,10 +479,10 @@ def test_recarga_automatica_con_la_base_caida_no_abre_modales(
     assert f.valores["telefono"].text() == "11-4455-6677"
 ```
 
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_ficha_cliente.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_cliente`).
-- [ ] **Step 3: Implement** `FichaCliente`, `abrir_cliente` y el esqueleto de `abrir_paciente`. La función `base_caida` ya está en `tests/ui/soporte.py`.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Fase 7b: ficha del cliente"`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_ficha_cliente.py -v`. Expected: FAIL (`ModuleNotFoundError: docvet.ui.ficha_cliente`).
+- [x] **Step 3: Implement** `FichaCliente`, `abrir_cliente` y el esqueleto de `abrir_paciente`. La función `base_caida` ya está en `tests/ui/soporte.py`.
+- [x] **Step 4: Run** `uv run pytest tests/ui -v`. Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Fase 7b: ficha del cliente"`
 
 ---
 

@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 from pydantic import BaseModel, ValidationError
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
 from docvet.services.esquemas import NuevoUsuario
@@ -19,6 +20,25 @@ def etiqueta_mensaje() -> QLabel:
     etiqueta.setObjectName("mensaje")
     etiqueta.setWordWrap(True)
     etiqueta.setStyleSheet("color: #b00020;")
+    return etiqueta
+
+
+def etiqueta_valor() -> QLabel:
+    """Un dato cargado por el usuario, en solo lectura. Se puede seleccionar y copiar."""
+    etiqueta = QLabel()
+    etiqueta.setTextFormat(Qt.TextFormat.PlainText)
+    etiqueta.setWordWrap(True)
+    etiqueta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return etiqueta
+
+
+def etiqueta_marca() -> QLabel:
+    """Marca bien visible de baja o fallecimiento; oculta hasta que haga falta."""
+    etiqueta = QLabel()
+    etiqueta.setTextFormat(Qt.TextFormat.PlainText)
+    etiqueta.setWordWrap(True)
+    etiqueta.setStyleSheet("color: #b00020; font-weight: bold;")
+    etiqueta.hide()
     return etiqueta
 
 

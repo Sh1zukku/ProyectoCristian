@@ -149,3 +149,14 @@ def test_la_barra_de_identidad_ocupa_solo_su_renglon(
     sesion = ventana.abrir(propietario)
     qtbot.waitUntil(lambda: sesion.height() > 300)
     assert sesion.barra.height() <= sesion.barra.sizeHint().height()
+
+
+def test_los_avisos_muestran_el_titulo_sin_escapar(
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, avisos: AvisosFalsos
+):
+    sesion = ventana.abrir(propietario)
+    sesion.abrir_pestana("x", "Luna & Sol", lambda: PestanaFalsa(cambios=True))
+    assert sesion.pestanas.tabText(0) == "Luna && Sol"  # en la pestaña se ve «Luna & Sol»
+    assert sesion.titulos_con_cambios() == ["Luna & Sol"]
+    sesion.cerrar_pestana(0)
+    assert avisos.confirmaciones == ["«Luna & Sol» tiene cambios sin guardar. ¿Cerrarla igual?"]
