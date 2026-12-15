@@ -22,7 +22,7 @@ from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
 from docvet.services.clientes import crear_cliente
 from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
-from docvet.services.pacientes import crear_paciente
+from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ventana_principal import VentanaPrincipal
@@ -98,6 +98,12 @@ def cliente(contexto: ContextoApp, propietario: Usuario) -> Cliente:
 def paciente(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> Paciente:
     with contexto.transaccion() as session:
         return crear_paciente(session, propietario, cliente.id, DATOS_PACIENTE)
+
+
+@pytest.fixture
+def paciente_fallecido(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) -> Paciente:
+    with contexto.transaccion() as session:
+        return marcar_fallecido(session, propietario, paciente.id, True, date(2026, 12, 1))
 
 
 class VentanaDePrueba(VentanaPrincipal):

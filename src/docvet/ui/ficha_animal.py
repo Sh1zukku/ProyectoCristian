@@ -36,11 +36,12 @@ from docvet.ui.presentacion import (
     nombre_cliente,
     sin_atajo,
 )
+from docvet.ui.sanidad import SeccionSanidad
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
 
-_SECCIONES = ("Sanidad", "Historia clínica", "Estudios")
+_SECCIONES = ("Historia clínica", "Estudios")
 _SECCION_PENDIENTE = "Esta sección llega en la próxima versión."
 
 
@@ -90,7 +91,9 @@ class FichaAnimal(Ficha[DatosFichaAnimal]):
             acciones.addWidget(boton)
         acciones.addStretch()
 
+        self.sanidad = SeccionSanidad(sesion, paciente_id)
         self.secciones = QTabWidget()
+        self.secciones.addTab(self.sanidad, "Sanidad")
         for seccion in _SECCIONES:
             pendiente = QLabel(_SECCION_PENDIENTE)
             pendiente.setAlignment(Qt.AlignmentFlag.AlignCenter)
