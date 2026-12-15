@@ -36,7 +36,7 @@ from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ventana_principal import VentanaPrincipal
-from tests.ui.soporte import AvisosFalsos
+from tests.ui.soporte import ArchivosFalsos, AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
@@ -65,13 +65,16 @@ def contexto(engine: Engine) -> Iterator[ContextoApp]:
                 expire_on_commit=False,
             )
 
+        contexto = ContextoApp(
+            settings=Settings(database_url="postgresql://test/x_test"),
+            fabrica=fabrica,
+            avisos=AvisosFalsos(),
+            archivos=ArchivosFalsos(),
+        )
         try:
-            yield ContextoApp(
-                settings=Settings(database_url="postgresql://test/x_test"),
-                fabrica=fabrica,
-                avisos=AvisosFalsos(),
-            )
+            yield contexto
         finally:
+            contexto.temporales.limpiar()
             transaccion.rollback()
 
 
@@ -79,6 +82,12 @@ def contexto(engine: Engine) -> Iterator[ContextoApp]:
 def avisos(contexto: ContextoApp) -> AvisosFalsos:
     assert isinstance(contexto.avisos, AvisosFalsos)
     return contexto.avisos
+
+
+@pytest.fixture
+def archivos(contexto: ContextoApp) -> ArchivosFalsos:
+    assert isinstance(contexto.archivos, ArchivosFalsos)
+    return contexto.archivos
 
 
 @pytest.fixture

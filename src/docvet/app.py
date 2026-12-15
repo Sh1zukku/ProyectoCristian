@@ -22,6 +22,7 @@ from docvet.config import ConfigError, Settings, load_settings
 from docvet.db.sesion import crear_engine, crear_fabrica_de_sesiones
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import hay_usuarios
+from docvet.ui.archivos import Archivos, ArchivosQt
 from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.errores import MENSAJE_INESPERADO
@@ -63,10 +64,15 @@ def _verificar_tablas(conexion: Connection) -> None:
         raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
 
 
-def preparar_contexto(settings: Settings, avisos: Avisos) -> ContextoApp:
+def preparar_contexto(settings: Settings, avisos: Avisos, archivos: Archivos) -> ContextoApp:
     engine = crear_engine(settings.database_url)
     verificar_base(engine)
-    return ContextoApp(settings=settings, fabrica=crear_fabrica_de_sesiones(engine), avisos=avisos)
+    return ContextoApp(
+        settings=settings,
+        fabrica=crear_fabrica_de_sesiones(engine),
+        avisos=avisos,
+        archivos=archivos,
+    )
 
 
 def instalar_traduccion(app: QApplication) -> bool:
@@ -138,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     sys.excepthook = crear_excepthook(avisos)
 
     try:
-        contexto = preparar_contexto(load_settings(), avisos)
+        contexto = preparar_contexto(load_settings(), avisos, ArchivosQt())
     except (ConfigError, ErrorDeArranque) as error:
         QMessageBox.critical(None, "DocVet", str(error))
         return 1
@@ -168,4 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     if usuario is None:
         return 0
     ventana.abrir(usuario)
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        contexto.temporales.limpiar()

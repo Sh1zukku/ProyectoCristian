@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
 from docvet.models.estudios import Estudio
+from docvet.models.paciente import Paciente
 from docvet.services.estudios import anular_estudio, listar_estudios
 from docvet.ui.estudio_dialogo import ETIQUETAS_ESTUDIO, EstudioDialogo
+from docvet.ui.panel_archivos import PanelArchivos
 from docvet.ui.presentacion import formatear_fecha, resumir, texto_anulacion, texto_consulta
 from docvet.ui.seccion_detalle import SeccionConDetalle
 from docvet.ui.widgets.detalle import Fila
@@ -47,6 +49,8 @@ class SeccionEstudios(SeccionConDetalle[Estudio]):
 
     def __init__(self, sesion: "SesionUsuario", paciente_id: int) -> None:
         super().__init__(sesion, paciente_id)
+        self.archivos = PanelArchivos(sesion, self.puede)
+        self.panel_derecho.addWidget(self.archivos, 1)
         self.recargar()
 
     def listar(self, session: Session, *, incluir_anulados: bool) -> list[Estudio]:
@@ -69,6 +73,14 @@ class SeccionEstudios(SeccionConDetalle[Estudio]):
 
     def descripcion(self, registro: Estudio) -> str:
         return f"el estudio del {formatear_fecha(registro.fecha)}"
+
+    def actualizar_acciones(self, paciente: Paciente, registro: Estudio | None) -> None:
+        super().actualizar_acciones(paciente, registro)
+        self.archivos.mostrar(
+            registro,
+            paciente_activo=paciente.activo,
+            con_anulados=self.casilla_anulados.isChecked(),
+        )
 
     # --- Acciones ---
 

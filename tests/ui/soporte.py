@@ -1,5 +1,7 @@
 """Dobles de prueba para la interfaz."""
 
+from pathlib import Path
+
 from PySide6.QtWidgets import QWidget
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -48,6 +50,28 @@ class AvisosFalsos:
 
     def mostrar_clave_recuperacion(self, parent: QWidget | None, clave: str) -> None:
         self.claves.append(clave)
+
+
+class ArchivosFalsos:
+    """Reemplaza los diálogos de archivos y el programa que los abre."""
+
+    def __init__(self) -> None:
+        self.para_adjuntar: list[Path] = []
+        self.destino: Path | None = None
+        self.nombres_sugeridos: list[str] = []
+        self.abiertos: list[Path] = []
+        self.respuesta_abrir = True
+
+    def elegir_para_adjuntar(self, parent: QWidget | None) -> list[Path]:
+        return self.para_adjuntar
+
+    def elegir_destino(self, parent: QWidget | None, nombre: str) -> Path | None:
+        self.nombres_sugeridos.append(nombre)
+        return self.destino
+
+    def abrir(self, ruta: Path) -> bool:
+        self.abiertos.append(ruta)
+        return self.respuesta_abrir
 
 
 class PestanaFalsa(QWidget):
