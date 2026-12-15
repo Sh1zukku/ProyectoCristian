@@ -1,7 +1,7 @@
 """Lo que comparte toda la interfaz: configuración, sesiones y avisos.
 
 Cada acción del usuario usa una sesión corta (``transaccion``): se abre, se
-llama al servicio, se confirma o se revierte y se cierra. Así ninguna ventana
+llama al servicio, se confirma o se revierte y se cierra. Así ninguna sesión
 deja bloqueos tomados y lo que guarda una se ve en las demás al recargar.
 """
 

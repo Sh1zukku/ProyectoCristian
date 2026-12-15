@@ -1,5 +1,6 @@
 """Administración de usuarios (solo el propietario)."""
 
+import pytest
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -17,14 +18,14 @@ from docvet.ui.usuarios import (
     UsuariosPestana,
 )
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN
-from tests.ui.conftest import RegistroDePrueba
-from tests.ui.soporte import AvisosFalsos
+from tests.ui.conftest import VentanaDePrueba
+from tests.ui.soporte import AvisosFalsos, base_caida
 
 
-def _pestana(registro: RegistroDePrueba, propietario: Usuario) -> UsuariosPestana:
-    v = registro.abrir(propietario)
-    v.accion_usuarios.trigger()
-    pestana = v.pestanas.currentWidget()
+def _pestana(ventana: VentanaDePrueba, propietario: Usuario) -> UsuariosPestana:
+    sesion = ventana.abrir(propietario)
+    ventana.accion_usuarios.trigger()
+    pestana = sesion.pestanas.currentWidget()
     assert isinstance(pestana, UsuariosPestana)
     return pestana
 
@@ -45,13 +46,13 @@ def _puede_entrar(contexto: ContextoApp, username: str, clave: str) -> bool:
 def test_lista_usuarios(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
 ):
     with contexto.transaccion() as s:
         asignar_permisos(s, propietario, empleado.id, [Permiso.CLIENTES_EDITAR])
-    p = _pestana(registro, propietario)
+    p = _pestana(ventana, propietario)
     filas = _filas(p)
     assert set(filas) == {"dueno", "empleado"}
     assert p.tabla.item(filas["dueno"], 1).text() == "Dra. Vet"
@@ -63,18 +64,18 @@ def test_lista_usuarios(
 
 
 def test_menu_usuarios_no_duplica_la_pestana(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
 ):
-    v = registro.abrir(propietario)
-    v.accion_usuarios.trigger()
-    v.accion_usuarios.trigger()
-    assert v.pestanas.count() == 1
+    sesion = ventana.abrir(propietario)
+    ventana.accion_usuarios.trigger()
+    ventana.accion_usuarios.trigger()
+    assert sesion.pestanas.count() == 1
 
 
 def test_no_puede_darse_de_baja_a_si_mismo(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario, empleado: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, empleado: Usuario
 ):
-    p = _pestana(registro, propietario)
+    p = _pestana(ventana, propietario)
     p.seleccionar(propietario.id)
     assert not p.boton_baja.isEnabled()
     assert not p.boton_reactivar.isEnabled()
@@ -82,12 +83,12 @@ def test_no_puede_darse_de_baja_a_si_mismo(
 
 def test_dar_de_baja_y_reactivar(
     qtbot: QtBot,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
     avisos: AvisosFalsos,
 ):
-    p = _pestana(registro, propietario)
+    p = _pestana(ventana, propietario)
     p.seleccionar(empleado.id)
     p.boton_baja.click()
     assert avisos.confirmaciones == [
@@ -104,12 +105,12 @@ def test_dar_de_baja_y_reactivar(
 
 def test_dar_de_baja_cancelado(
     qtbot: QtBot,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
     avisos: AvisosFalsos,
 ):
-    p = _pestana(registro, propietario)
+    p = _pestana(ventana, propietario)
     p.seleccionar(empleado.id)
     avisos.respuesta_confirmar = False
     p.boton_baja.click()
@@ -118,9 +119,9 @@ def test_dar_de_baja_cancelado(
 
 
 def test_nuevo_usuario(
-    qtbot: QtBot, contexto: ContextoApp, registro: RegistroDePrueba, propietario: Usuario
+    qtbot: QtBot, contexto: ContextoApp, ventana: VentanaDePrueba, propietario: Usuario
 ):
-    d = NuevoUsuarioDialogo(registro.abrir(propietario))
+    d = NuevoUsuarioDialogo(ventana.abrir(propietario))
     d.campo_usuario.setText("ana")
     d.campo_nombre.setText("Ana Pérez")
     d.claves.campo_clave.setText("clave-ana1")
@@ -132,9 +133,9 @@ def test_nuevo_usuario(
 
 
 def test_nuevo_usuario_duplicado(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario, empleado: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, empleado: Usuario
 ):
-    d = NuevoUsuarioDialogo(registro.abrir(propietario))
+    d = NuevoUsuarioDialogo(ventana.abrir(propietario))
     d.campo_usuario.setText("empleado")
     d.campo_nombre.setText("Otro")
     d.claves.campo_clave.setText("clave-otro1")
@@ -145,9 +146,9 @@ def test_nuevo_usuario_duplicado(
 
 
 def test_nuevo_usuario_claves_distintas(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
 ):
-    d = NuevoUsuarioDialogo(registro.abrir(propietario))
+    d = NuevoUsuarioDialogo(ventana.abrir(propietario))
     d.campo_usuario.setText("ana")
     d.campo_nombre.setText("Ana")
     d.claves.campo_clave.setText("clave-ana1")
@@ -159,11 +160,11 @@ def test_nuevo_usuario_claves_distintas(
 def test_editar_permisos_y_veterinario(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
 ):
-    d = EditarUsuarioDialogo(registro.abrir(propietario), empleado.id)
+    d = EditarUsuarioDialogo(ventana.abrir(propietario), empleado.id)
     assert not any(c.isChecked() for c in d.casillas.values())
     d.casillas[Permiso.CLINICA_EDITAR].setChecked(True)
     d.casilla_veterinario.setChecked(True)
@@ -180,27 +181,27 @@ def test_editar_permisos_y_veterinario(
 def test_editar_lee_datos_frescos(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
 ):
     with contexto.transaccion() as s:
         asignar_permisos(s, propietario, empleado.id, [Permiso.SANIDAD_EDITAR])
-    d = EditarUsuarioDialogo(registro.abrir(propietario), empleado.id)
+    d = EditarUsuarioDialogo(ventana.abrir(propietario), empleado.id)
     assert d.casillas[Permiso.SANIDAD_EDITAR].isChecked()
 
 
 def test_matricula_vacia_la_borra(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
 ):
-    v = registro.abrir(propietario)
-    d = EditarUsuarioDialogo(v, propietario.id)
+    sesion = ventana.abrir(propietario)
+    d = EditarUsuarioDialogo(sesion, propietario.id)
     d.campo_matricula.setText("MP 99")
     d.boton_guardar.click()
-    d = EditarUsuarioDialogo(v, propietario.id)
+    d = EditarUsuarioDialogo(sesion, propietario.id)
     assert d.campo_matricula.text() == "MP 99"
     d.campo_matricula.setText("")
     d.boton_guardar.click()
@@ -209,21 +210,21 @@ def test_matricula_vacia_la_borra(
 
 
 def test_propietario_permisos_deshabilitados(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
 ):
-    d = EditarUsuarioDialogo(registro.abrir(propietario), propietario.id)
+    d = EditarUsuarioDialogo(ventana.abrir(propietario), propietario.id)
     assert all(c.isChecked() and not c.isEnabled() for c in d.casillas.values())
 
 
 def test_resetear_clave(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     empleado: Usuario,
     avisos: AvisosFalsos,
 ):
-    d = ResetearClaveDialogo(registro.abrir(propietario), empleado.id)
+    d = ResetearClaveDialogo(ventana.abrir(propietario), empleado.id)
     d.claves.campo_clave.setText("reseteada-1")
     d.claves.campo_repetir.setText("reseteada-1")
     d.boton_resetear.click()
@@ -232,10 +233,34 @@ def test_resetear_clave(
 
 
 def test_resetear_clave_corta(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario, empleado: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, empleado: Usuario
 ):
-    d = ResetearClaveDialogo(registro.abrir(propietario), empleado.id)
+    d = ResetearClaveDialogo(ventana.abrir(propietario), empleado.id)
     d.claves.campo_clave.setText("corta")
     d.claves.campo_repetir.setText("corta")
     d.boton_resetear.click()
     assert d.mensaje.text() == "La contraseña: tiene que tener al menos 8 caracteres."
+
+
+def test_recarga_automatica_con_la_base_caida_no_abre_modales(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    empleado: Usuario,
+    avisos: AvisosFalsos,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    sesion = ventana.abrir(propietario)
+    sesion.abrir_usuarios()
+    pestana = sesion.pestanas.currentWidget()
+    assert isinstance(pestana, UsuariosPestana)
+    ventana.abrir(empleado)
+    with monkeypatch.context() as m:
+        m.setattr(contexto, "fabrica", base_caida)
+        ventana.pestanas_usuarios.setCurrentWidget(sesion)
+    assert avisos.errores == []
+    assert pestana.estado.text().startswith("No se pudo actualizar:")
+    assert pestana.tabla.rowCount() == 2  # queda lo que había
+    pestana.recargar()  # volvió la base
+    assert pestana.estado.text() == ""

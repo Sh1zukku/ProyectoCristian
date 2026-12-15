@@ -5,23 +5,42 @@ transacción externa: cada ``commit`` de la interfaz es un savepoint y todo se
 revierte al terminar el test.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from datetime import date
 
 import pytest
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication
+from pytestqt.qtbot import QtBot
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from docvet.config import Settings
+from docvet.models.cliente import Cliente
+from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
-from docvet.services.esquemas import NuevoUsuario
+from docvet.services.clientes import crear_cliente
+from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
+from docvet.services.pacientes import crear_paciente
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
-from docvet.ui.sesiones import RegistroVentanas
+from docvet.ui.ventana_principal import VentanaPrincipal
 from tests.ui.soporte import AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
+DATOS_CLIENTE = DatosCliente(
+    nombre="Laura", apellido="Gómez", telefono="11-4455-6677", dni_cuit="20123456"
+)
+DATOS_PACIENTE = DatosPaciente(
+    nombre="Toby",
+    especie="Perro",
+    raza="Caniche",
+    sexo=Sexo.MACHO,
+    castrado=True,
+    fecha_nacimiento=date(2019, 9, 1),
+)
 
 
 @pytest.fixture
@@ -69,8 +88,20 @@ def empleado(contexto: ContextoApp, propietario: Usuario) -> Usuario:
         return crear_usuario(session, propietario, DATOS_EMPLEADO)
 
 
-class RegistroDePrueba(RegistroVentanas):
-    """Registro con login simulado: ``logins`` son las respuestas que dará."""
+@pytest.fixture
+def cliente(contexto: ContextoApp, propietario: Usuario) -> Cliente:
+    with contexto.transaccion() as session:
+        return crear_cliente(session, propietario, DATOS_CLIENTE)
+
+
+@pytest.fixture
+def paciente(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> Paciente:
+    with contexto.transaccion() as session:
+        return crear_paciente(session, propietario, cliente.id, DATOS_PACIENTE)
+
+
+class VentanaDePrueba(VentanaPrincipal):
+    """Ventana con login simulado: ``logins`` son las respuestas que dará."""
 
     def __init__(self, contexto: ContextoApp) -> None:
         self.logins: list[Usuario] = []
@@ -83,8 +114,20 @@ class RegistroDePrueba(RegistroVentanas):
 
 
 @pytest.fixture
-def registro(contexto: ContextoApp) -> Iterator[RegistroDePrueba]:
-    registro = RegistroDePrueba(contexto)
-    yield registro
-    for ventana in registro.ventanas():
-        ventana.cerrar_forzado()
+def ventana(qtbot: QtBot, contexto: ContextoApp) -> Iterator[VentanaDePrueba]:
+    ventana = VentanaDePrueba(contexto)
+    yield ventana
+    for sesion in ventana.sesiones():
+        sesion.cerrar_forzado()
+    ventana.deleteLater()
+
+
+@pytest.fixture
+def activar(ventana: VentanaDePrueba, monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    """Simula que la ventana vuelve a tener el foco."""
+
+    def _activar() -> None:
+        monkeypatch.setattr(ventana, "isActiveWindow", lambda: True)
+        QApplication.sendEvent(ventana, QEvent(QEvent.Type.ActivationChange))
+
+    return _activar
