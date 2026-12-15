@@ -18,12 +18,20 @@ from sqlalchemy.orm import Session
 from docvet.config import Settings
 from docvet.models.cliente import Cliente
 from docvet.models.clinica import Consulta
+from docvet.models.estudios import Estudio, TipoEstudio
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import PropietarioCreado, crear_propietario_inicial
 from docvet.services.clientes import crear_cliente
 from docvet.services.clinica import registrar_consulta
-from docvet.services.esquemas import DatosCliente, DatosConsulta, DatosPaciente, NuevoUsuario
+from docvet.services.esquemas import (
+    DatosCliente,
+    DatosConsulta,
+    DatosEstudio,
+    DatosPaciente,
+    NuevoUsuario,
+)
+from docvet.services.estudios import registrar_estudio
 from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
@@ -127,6 +135,18 @@ def consulta(contexto: ContextoApp, propietario: Usuario, paciente: Paciente) ->
     with contexto.transaccion() as session:
         datos = datos_consulta(propietario)
         return registrar_consulta(session, propietario, paciente.id, datos)
+
+
+@pytest.fixture
+def estudio(contexto: ContextoApp, propietario: Usuario, consulta: Consulta) -> Estudio:
+    with contexto.transaccion() as session:
+        datos = DatosEstudio(
+            tipo=TipoEstudio.RADIOGRAFIA,
+            fecha=date(2026, 12, 10),
+            descripcion="Tórax",
+            consulta_id=consulta.id,
+        )
+        return registrar_estudio(session, propietario, consulta.paciente_id, datos)
 
 
 class VentanaDePrueba(VentanaPrincipal):

@@ -6,6 +6,7 @@ from decimal import Decimal
 from docvet.auth.permisos import Permiso
 from docvet.db.mixins import AnuladoMixin
 from docvet.models.cliente import Cliente
+from docvet.models.clinica import Consulta
 from docvet.models.paciente import Paciente, Sexo
 from docvet.models.usuario import Usuario
 from docvet.services.edad import Edad
@@ -73,6 +74,12 @@ def texto_anulacion(registro: AnuladoMixin) -> str:
         return ""
     fecha = formatear_fecha(registro.anulado_at.astimezone().date())
     return f"Anulado el {fecha}: {registro.motivo_anulacion}"
+
+
+def texto_consulta(consulta: Consulta) -> str:
+    """Una consulta en un renglón: «10/12/2026 · Vómitos»."""
+    texto = f"{formatear_fecha(consulta.fecha_consulta)} · {resumir(consulta.motivo_consulta)}"
+    return f"{texto} (anulada)" if consulta.anulado else texto
 
 
 def nombre_cliente(cliente: Cliente) -> str:
