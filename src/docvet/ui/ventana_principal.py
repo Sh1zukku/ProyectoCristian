@@ -1,231 +1,201 @@
-"""Ventana principal de un usuario logueado.
+"""Ventana única de la app, con una pestaña por usuario logueado en esta PC.
 
-Cada usuario que inicia sesión en esta PC tiene su propia ventana, con su nombre
-y su color en la barra superior para no confundirlas. Lo que se hace en una
-ventana queda registrado a nombre de su usuario.
+El menú y el título corresponden siempre al usuario de la pestaña activa.
 """
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, Signal
-from PySide6.QtGui import QAction, QCloseEvent
-from PySide6.QtWidgets import (
-    QLabel,
-    QMainWindow,
-    QSplitter,
-    QTabWidget,
-    QVBoxLayout,
-    QWidget,
-)
-from sqlalchemy.orm import Session
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget, QWidget
 
-from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
-from docvet.services.actor import actor_vigente
-from docvet.ui.contexto import ContextoApp, Hecho
-from docvet.ui.mi_cuenta import MiCuentaDialogo
-from docvet.ui.presentacion import color_de_usuario, rol_de
-from docvet.ui.usuarios import UsuariosPestana
+from docvet.ui.contexto import ContextoApp
+from docvet.ui.presentacion import color_de_usuario
+from docvet.ui.sesion_usuario import SesionUsuario
 
-if TYPE_CHECKING:
-    from docvet.ui.sesiones import RegistroVentanas
-
-MENSAJE_BAJA = "Tu usuario fue dado de baja. Se cerró tu sesión."
+_LADO_ICONO = 12
 
 
 class VentanaPrincipal(QMainWindow):
-    # Cambió el usuario (por ejemplo, sus permisos): las pestañas refrescan sus botones.
-    actor_actualizado = Signal()
-
-    def __init__(self, contexto: ContextoApp, registro: "RegistroVentanas", actor: Usuario) -> None:
+    def __init__(
+        self,
+        contexto: ContextoApp,
+        *,
+        pedir_login: Callable[[QWidget | None], Usuario | None],
+        al_quedar_vacio: Callable[[], None],
+    ) -> None:
         super().__init__()
         self.contexto = contexto
-        self.registro = registro
-        self.actor = actor
-        self._forzado = False
-        self._cerrada = False
-        self._verificando = False
-        self._claves: dict[str, QWidget] = {}
+        self._pedir_login = pedir_login
+        self._al_quedar_vacio = al_quedar_vacio
+        self._saliendo = False
+        self._quitando = False
 
-        self.barra = QLabel()
-        self.panel_izquierdo = QWidget()
-        self.pestanas = QTabWidget()
-        self.pestanas.setTabsClosable(True)
-        self.pestanas.setDocumentMode(True)
-        self.pestanas.tabCloseRequested.connect(self.cerrar_pestana)
-
-        divisor = QSplitter()
-        divisor.addWidget(self.panel_izquierdo)
-        divisor.addWidget(self.pestanas)
-        divisor.setStretchFactor(1, 1)
-
-        central = QWidget()
-        disposicion = QVBoxLayout(central)
-        disposicion.setContentsMargins(0, 0, 0, 0)
-        disposicion.addWidget(self.barra)
-        disposicion.addWidget(divisor)
-        self.setCentralWidget(central)
+        self.pestanas_usuarios = QTabWidget()
+        self.pestanas_usuarios.setTabsClosable(True)
+        self.pestanas_usuarios.setIconSize(QSize(_LADO_ICONO, _LADO_ICONO))
+        self.pestanas_usuarios.tabCloseRequested.connect(self._cerrar_sesion_en)
+        self.pestanas_usuarios.currentChanged.connect(self._al_cambiar_de_sesion)
+        self.setCentralWidget(self.pestanas_usuarios)
 
         self._crear_menu()
-        self._mostrar_actor()
+        self.setWindowTitle("DocVet")
         self.resize(1200, 760)
-
-    # --- Menú e identidad ---
 
     def _crear_menu(self) -> None:
         menu = self.menuBar()
-        sesion = menu.addMenu("Sesión")
+        menu_sesion = menu.addMenu("Sesión")
         self.accion_otra_sesion = QAction("Abrir otra sesión…", self)
-        self.accion_otra_sesion.triggered.connect(lambda: self.registro.abrir_otra_sesion(self))
+        self.accion_otra_sesion.triggered.connect(lambda: self.abrir_otra_sesion())
         self.accion_cerrar_sesion = QAction("Cerrar sesión", self)
-        self.accion_cerrar_sesion.triggered.connect(self.close)
+        self.accion_cerrar_sesion.triggered.connect(
+            lambda: self._en_sesion_actual(SesionUsuario.cerrar)
+        )
         self.accion_salir = QAction("Salir", self)
-        self.accion_salir.triggered.connect(lambda: self.registro.salir())
-        sesion.addAction(self.accion_otra_sesion)
-        sesion.addAction(self.accion_cerrar_sesion)
-        sesion.addSeparator()
-        sesion.addAction(self.accion_salir)
+        self.accion_salir.triggered.connect(self.close)
+        menu_sesion.addAction(self.accion_otra_sesion)
+        menu_sesion.addAction(self.accion_cerrar_sesion)
+        menu_sesion.addSeparator()
+        menu_sesion.addAction(self.accion_salir)
 
         self.accion_usuarios = QAction("Usuarios", self)
+        self.accion_usuarios.triggered.connect(
+            lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_usuarios())
+        )
         self.accion_mi_cuenta = QAction("Mi cuenta", self)
-        self.accion_mi_cuenta.triggered.connect(lambda: self.abrir_mi_cuenta())
-        self.accion_usuarios.triggered.connect(self.abrir_usuarios)
+        self.accion_mi_cuenta.triggered.connect(
+            lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_mi_cuenta())
+        )
         menu.addAction(self.accion_usuarios)
         menu.addAction(self.accion_mi_cuenta)
 
-    def _mostrar_actor(self) -> None:
-        nombre = self.actor.nombre
-        self.setWindowTitle(f"DocVet — {nombre}")
-        self.barra.setText(f"● {nombre} · {rol_de(self.actor)}")
-        self.barra.setStyleSheet(
-            f"background-color: {color_de_usuario(self.actor.id)}; color: white; "
-            "padding: 6px 10px; font-weight: bold; font-size: 14px;"
+    def _en_sesion_actual(self, accion: Callable[[SesionUsuario], object]) -> None:
+        sesion = self.sesion_actual()
+        if sesion is not None:
+            accion(sesion)
+
+    # --- Sesiones ---
+
+    def sesiones(self) -> list[SesionUsuario]:
+        widgets = (self.pestanas_usuarios.widget(i) for i in range(self.pestanas_usuarios.count()))
+        return [w for w in widgets if isinstance(w, SesionUsuario)]
+
+    def sesion_actual(self) -> SesionUsuario | None:
+        widget = self.pestanas_usuarios.currentWidget()
+        return widget if isinstance(widget, SesionUsuario) else None
+
+    def abrir(self, usuario: Usuario) -> SesionUsuario:
+        """Abre la pestaña del usuario, o activa la que ya tiene."""
+        sesion = next((s for s in self.sesiones() if s.actor.id == usuario.id), None)
+        if sesion is None:
+            sesion = self._crear_sesion(usuario)
+        self.pestanas_usuarios.setCurrentWidget(sesion)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        return sesion
+
+    def _crear_sesion(self, usuario: Usuario) -> SesionUsuario:
+        sesion = SesionUsuario(self.contexto, usuario)
+        sesion.terminada.connect(lambda: self._quitar(sesion))
+        sesion.actor_actualizado.connect(self._mostrar_identidad)
+        self.pestanas_usuarios.addTab(
+            sesion, _icono_de_color(color_de_usuario(usuario.id)), usuario.nombre
         )
-        self.accion_usuarios.setVisible(bool(self.actor.es_propietario))
+        return sesion
 
-    def abrir_usuarios(self) -> None:
-        self.abrir_pestana("usuarios", "Usuarios", lambda: UsuariosPestana(self))
+    def abrir_otra_sesion(self) -> None:
+        usuario = self._pedir_login(self)
+        if usuario is not None:
+            self.abrir(usuario)
 
-    def abrir_mi_cuenta(self) -> None:
-        MiCuentaDialogo(self).exec()
+    def _cerrar_sesion_en(self, indice: int) -> None:
+        sesion = self.pestanas_usuarios.widget(indice)
+        if isinstance(sesion, SesionUsuario):
+            sesion.cerrar()
 
-    # --- Pestañas ---
-
-    def abrir_pestana(self, clave: str, titulo: str, crear: Callable[[], QWidget]) -> QWidget:
-        """Activa la pestaña ``clave`` si ya está abierta; si no, la crea."""
-        widget = self._claves.get(clave)
-        if widget is None or self.pestanas.indexOf(widget) < 0:
-            widget = crear()
-            self._claves[clave] = widget
-            self.pestanas.addTab(widget, titulo)
-        self.pestanas.setCurrentWidget(widget)
-        return widget
-
-    def cerrar_pestana(self, indice: int) -> bool:
-        widget = self.pestanas.widget(indice)
-        if widget is None:
-            return False
-        titulo = self.pestanas.tabText(indice)
-        if _tiene_cambios(widget) and not self.contexto.avisos.confirmar(
-            self, f"«{titulo}» tiene cambios sin guardar. ¿Cerrarla igual?"
-        ):
-            return False
-        self.pestanas.removeTab(indice)
-        self._claves = {c: w for c, w in self._claves.items() if w is not widget}
-        widget.deleteLater()
-        return True
-
-    def titulos_con_cambios(self) -> list[str]:
-        return [
-            self.pestanas.tabText(i)
-            for i in range(self.pestanas.count())
-            if _tiene_cambios(self.pestanas.widget(i))
-        ]
-
-    # --- Acciones y usuario vigente ---
-
-    def intentar[T](
-        self, accion: Callable[[Session], T], *, mostrar: Callable[[str], None] | None = None
-    ) -> Hecho[T] | None:
-        """Como ``ContextoApp.intentar``; si falta un permiso, revisa el usuario."""
-
-        def al_error(error: Exception) -> None:
-            if isinstance(error, PermisoDenegado):
-                self.verificar_usuario()
-
-        return self.contexto.intentar(self, accion, mostrar=mostrar, al_error=al_error)
-
-    def verificar_usuario(self, *, silencioso: bool = False) -> bool:
-        """Relee el usuario. Si lo dieron de baja, avisa y cierra la ventana.
-
-        ``silencioso``: si no se puede leer (por ejemplo, la base está caída), no
-        muestra el error; solo queda en el log. Lo usa la verificación al activarse
-        la ventana: un modal la reactivaría al cerrarse y el error se repetiría.
-        """
-        if self._cerrada or self._verificando:
-            return not self._cerrada
-        self._verificando = True
+    def _quitar(self, sesion: SesionUsuario) -> None:
+        """Saca la pestaña de una sesión que terminó."""
+        self._quitando = True
         try:
-            return self._verificar_usuario(silencioso)
+            self.pestanas_usuarios.removeTab(self.pestanas_usuarios.indexOf(sesion))
         finally:
-            self._verificando = False
+            self._quitando = False
+        sesion.deleteLater()  # también cierra los diálogos que haya dejado abiertos
+        if self._saliendo:
+            return
+        if self.sesiones():
+            self._al_cambiar_de_sesion()
+        else:
+            self.hide()
+            # Fuera del evento actual: el login se abre cuando la sesión ya cerró.
+            QTimer.singleShot(0, self._avisar_si_quedo_vacia)
 
-    def _verificar_usuario(self, silencioso: bool) -> bool:
+    def _avisar_si_quedo_vacia(self) -> None:
+        if not self.sesiones():  # pudo entrar otro usuario mientras tanto
+            self._al_quedar_vacio()
 
-        def leer(session: Session) -> Usuario | None:
-            try:
-                return actor_vigente(session, self.actor)
-            except PermisoDenegado:  # el usuario ya no existe
-                return None
+    # --- Sesión activa ---
 
-        mostrar = (lambda _mensaje: None) if silencioso else None
-        hecho = self.contexto.intentar(self, leer, mostrar=mostrar)
-        if hecho is None:  # no se pudo leer; el error ya se mostró o se registró
-            return True
-        vigente = hecho.valor
-        if vigente is None or not vigente.activo:
-            texto = MENSAJE_BAJA
-            pendientes = self.titulos_con_cambios()
-            if pendientes:
-                texto += f" No se guardaron los cambios de: {', '.join(pendientes)}."
-            self.contexto.avisos.informar(self, texto)
-            self.cerrar_forzado()
-            return False
-        self.actor = vigente
-        self._mostrar_actor()
-        self.actor_actualizado.emit()
-        return True
+    def _al_cambiar_de_sesion(self) -> None:
+        # Al quitar una pestaña se espera a que termine: verificar a la siguiente
+        # podría cerrarla también, en medio del cambio.
+        if self._quitando:
+            return
+        self._mostrar_identidad()
+        self._verificar_sesion_actual()
 
-    # --- Cierre ---
+    def _mostrar_identidad(self) -> None:
+        for indice, sesion in enumerate(self.sesiones()):
+            self.pestanas_usuarios.setTabText(indice, sesion.actor.nombre)
+        actual = self.sesion_actual()
+        if actual is not None:
+            self.setWindowTitle(f"DocVet — {actual.actor.nombre}")
+            self.accion_usuarios.setVisible(bool(actual.actor.es_propietario))
 
-    def cerrar_forzado(self) -> None:
-        """Cierra sin preguntar por los cambios sin guardar."""
-        self._forzado = True
-        self.close()
+    def _verificar_sesion_actual(self) -> None:
+        sesion = self.sesion_actual()
+        if sesion is not None:
+            sesion.verificar_usuario(silencioso=True)
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
-            self.verificar_usuario(silencioso=True)
+            self._verificar_sesion_actual()
+
+    # --- Salir ---
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        pendientes = self.titulos_con_cambios()
-        if (
-            not self._forzado
-            and pendientes
-            and not self.contexto.avisos.confirmar(
-                self,
-                f"Hay cambios sin guardar en: {', '.join(pendientes)}. ¿Cerrar la sesión igual?",
-            )
+        """Cierra todas las sesiones y la app. Pregunta una vez si hay cambios."""
+        if self._saliendo:
+            event.accept()
+            return
+        pendientes = [
+            f"{titulo} ({sesion.actor.nombre})"
+            for sesion in self.sesiones()
+            for titulo in sesion.titulos_con_cambios()
+        ]
+        if pendientes and not self.contexto.avisos.confirmar(
+            self, f"Hay cambios sin guardar en: {', '.join(pendientes)}. ¿Salir igual?"
         ):
             event.ignore()
             return
         event.accept()
-        self._cerrada = True
-        self.registro.quitar(self)
+        self._saliendo = True
+        for sesion in self.sesiones():
+            sesion.cerrar_forzado()
+        QApplication.quit()
 
 
-def _tiene_cambios(widget: QWidget | None) -> bool:
-    tiene_cambios = getattr(widget, "tiene_cambios", None)
-    return bool(tiene_cambios()) if callable(tiene_cambios) else False
+def _icono_de_color(color: str) -> QIcon:
+    """Círculo del color del usuario, el mismo de su barra superior."""
+    imagen = QPixmap(_LADO_ICONO, _LADO_ICONO)
+    imagen.fill(Qt.GlobalColor.transparent)
+    pintor = QPainter(imagen)
+    pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pintor.setPen(Qt.PenStyle.NoPen)
+    pintor.setBrush(QColor(color))
+    pintor.drawEllipse(0, 0, _LADO_ICONO, _LADO_ICONO)
+    pintor.end()
+    return QIcon(imagen)

@@ -39,7 +39,7 @@ from docvet.ui.presentacion import ETIQUETAS_PERMISO
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN, CamposClaveNueva
 
 if TYPE_CHECKING:
-    from docvet.ui.ventana_principal import VentanaPrincipal
+    from docvet.ui.sesion_usuario import SesionUsuario
 
 _COLUMNAS = ("Usuario", "Nombre", "Activo", "Veterinario", "Matrícula", "Permisos")
 
@@ -63,9 +63,9 @@ def _leer_usuario(session: Session, actor: Usuario, usuario_id: int) -> Usuario:
 
 
 class UsuariosPestana(QWidget):
-    def __init__(self, ventana: "VentanaPrincipal") -> None:
+    def __init__(self, sesion: "SesionUsuario") -> None:
         super().__init__()
-        self.ventana = ventana
+        self.sesion = sesion
         self._usuarios: list[Usuario] = []
 
         self.tabla = QTableWidget(0, len(_COLUMNAS))
@@ -112,8 +112,8 @@ class UsuariosPestana(QWidget):
 
     def recargar(self) -> None:
         seleccionado = self.usuario_seleccionado()
-        actor = self.ventana.actor
-        hecho = self.ventana.intentar(lambda s: listar_usuarios(s, actor))
+        actor = self.sesion.actor
+        hecho = self.sesion.intentar(lambda s: listar_usuarios(s, actor))
         if hecho is None:
             return
         self._usuarios = hecho.valor
@@ -157,21 +157,21 @@ class UsuariosPestana(QWidget):
         hay = usuario is not None
         self.boton_editar.setEnabled(hay)
         self.boton_resetear.setEnabled(hay)
-        es_uno_mismo = hay and usuario.id == self.ventana.actor.id
+        es_uno_mismo = hay and usuario.id == self.sesion.actor.id
         self.boton_baja.setEnabled(hay and usuario.activo and not es_uno_mismo)
         self.boton_reactivar.setEnabled(hay and not usuario.activo)
 
     # --- Acciones ---
 
     def abrir_nuevo(self) -> bool:
-        return NuevoUsuarioDialogo(self.ventana).exec() == QDialog.DialogCode.Accepted
+        return NuevoUsuarioDialogo(self.sesion).exec() == QDialog.DialogCode.Accepted
 
     def abrir_edicion(self, usuario_id: int) -> bool:
-        dialogo = EditarUsuarioDialogo(self.ventana, usuario_id)
+        dialogo = EditarUsuarioDialogo(self.sesion, usuario_id)
         return dialogo.exec() == QDialog.DialogCode.Accepted
 
     def abrir_reseteo(self, usuario_id: int) -> bool:
-        dialogo = ResetearClaveDialogo(self.ventana, usuario_id)
+        dialogo = ResetearClaveDialogo(self.sesion, usuario_id)
         return dialogo.exec() == QDialog.DialogCode.Accepted
 
     def _nuevo(self) -> None:
@@ -193,25 +193,25 @@ class UsuariosPestana(QWidget):
         if usuario is None:
             return
         texto = f"¿Dar de baja a {usuario.nombre}? No va a poder entrar hasta que lo reactives."
-        if not self.ventana.contexto.avisos.confirmar(self, texto):
+        if not self.sesion.contexto.avisos.confirmar(self, texto):
             return
-        actor = self.ventana.actor
-        if self.ventana.intentar(lambda s: dar_de_baja(s, actor, usuario.id)) is not None:
+        actor = self.sesion.actor
+        if self.sesion.intentar(lambda s: dar_de_baja(s, actor, usuario.id)) is not None:
             self.recargar()
 
     def _reactivar(self) -> None:
         usuario = self.usuario_seleccionado()
         if usuario is None:
             return
-        actor = self.ventana.actor
-        if self.ventana.intentar(lambda s: reactivar(s, actor, usuario.id)) is not None:
+        actor = self.sesion.actor
+        if self.sesion.intentar(lambda s: reactivar(s, actor, usuario.id)) is not None:
             self.recargar()
 
 
 class NuevoUsuarioDialogo(QDialog):
-    def __init__(self, ventana: "VentanaPrincipal") -> None:
-        super().__init__(ventana)
-        self.ventana = ventana
+    def __init__(self, sesion: "SesionUsuario") -> None:
+        super().__init__(sesion)
+        self.sesion = sesion
         self.usuario_creado: Usuario | None = None
         self.setWindowTitle("Nuevo usuario")
 
@@ -244,8 +244,8 @@ class NuevoUsuarioDialogo(QDialog):
         if isinstance(datos, str):
             self.mensaje.setText(datos)
             return
-        actor = self.ventana.actor
-        hecho = self.ventana.intentar(
+        actor = self.sesion.actor
+        hecho = self.sesion.intentar(
             lambda s: crear_usuario(s, actor, datos), mostrar=self.mensaje.setText
         )
         if hecho is None:
@@ -257,9 +257,9 @@ class NuevoUsuarioDialogo(QDialog):
 class EditarUsuarioDialogo(QDialog):
     """Permisos, veterinario y matrícula. Lee el usuario de la base al abrirse."""
 
-    def __init__(self, ventana: "VentanaPrincipal", usuario_id: int) -> None:
-        super().__init__(ventana)
-        self.ventana = ventana
+    def __init__(self, sesion: "SesionUsuario", usuario_id: int) -> None:
+        super().__init__(sesion)
+        self.sesion = sesion
         self.usuario_id = usuario_id
         self.setWindowTitle("Permisos y veterinario")
 
@@ -296,8 +296,8 @@ class EditarUsuarioDialogo(QDialog):
         self._cargar()
 
     def _cargar(self) -> None:
-        actor = self.ventana.actor
-        hecho = self.ventana.intentar(
+        actor = self.sesion.actor
+        hecho = self.sesion.intentar(
             lambda s: _leer_usuario(s, actor, self.usuario_id), mostrar=self.mensaje.setText
         )
         if hecho is None:
@@ -315,7 +315,7 @@ class EditarUsuarioDialogo(QDialog):
         self.campo_matricula.setText(usuario.matricula or "")
 
     def _guardar(self) -> None:
-        actor = self.ventana.actor
+        actor = self.sesion.actor
         permisos = [p for p, casilla in self.casillas.items() if casilla.isChecked()]
         es_veterinario = self.casilla_veterinario.isChecked()
         matricula = self.campo_matricula.text()
@@ -329,14 +329,14 @@ class EditarUsuarioDialogo(QDialog):
                 session, actor, usuario_id, es_veterinario=es_veterinario, matricula=matricula
             )
 
-        if self.ventana.intentar(guardar, mostrar=self.mensaje.setText) is not None:
+        if self.sesion.intentar(guardar, mostrar=self.mensaje.setText) is not None:
             self.accept()
 
 
 class ResetearClaveDialogo(QDialog):
-    def __init__(self, ventana: "VentanaPrincipal", usuario_id: int) -> None:
-        super().__init__(ventana)
-        self.ventana = ventana
+    def __init__(self, sesion: "SesionUsuario", usuario_id: int) -> None:
+        super().__init__(sesion)
+        self.sesion = sesion
         self.usuario_id = usuario_id
         self.setWindowTitle("Resetear contraseña")
 
@@ -355,15 +355,15 @@ class ResetearClaveDialogo(QDialog):
         if not self.claves.coinciden():
             self.mensaje.setText(MENSAJE_NO_COINCIDEN)
             return
-        actor = self.ventana.actor
+        actor = self.sesion.actor
         nueva = self.claves.clave()
-        hecho = self.ventana.intentar(
+        hecho = self.sesion.intentar(
             lambda s: resetear_clave(s, actor, self.usuario_id, nueva),
             mostrar=self.mensaje.setText,
         )
         if hecho is None:
             return
-        self.ventana.contexto.avisos.informar(
+        self.sesion.contexto.avisos.informar(
             self, f"Contraseña reseteada. Pasale la nueva a {hecho.valor.nombre}."
         )
         self.accept()

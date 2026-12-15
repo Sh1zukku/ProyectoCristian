@@ -1,6 +1,13 @@
 """Dobles de prueba para la interfaz."""
 
 from PySide6.QtWidgets import QWidget
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+
+def base_caida() -> Session:
+    """Reemplaza ``contexto.fabrica`` para simular que la base no responde."""
+    raise OperationalError("SELECT 1", {}, Exception("se cayó la base"))
 
 
 class AvisosFalsos:

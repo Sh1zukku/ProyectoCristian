@@ -2,6 +2,8 @@
 
 Fecha: 2026-12-14. Rama de trabajo: `fase-7-interfaz` (ver "Entregas" para la división en sub-fases).
 
+> **Cambio del 2026-12-15 (pedido por el usuario):** las sesiones simultáneas van como **pestañas de una única ventana**, no como una ventana por usuario. Este documento ya refleja el cambio.
+
 ## Intención
 
 Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt. Esta fase construye la app de escritorio que la usa: login, primer arranque, buscador, fichas, las tres secciones médicas, administración de usuarios y "Mi cuenta".
@@ -14,9 +16,9 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
 
 ## Objetivos
 - Todo lo que hoy hacen los servicios se puede hacer desde la interfaz, respetando los permisos.
-- Dos (o más) usuarios logueados a la vez en la misma PC, cada uno en su ventana, y cada cambio auditado a nombre de quien lo hizo.
+- Dos (o más) usuarios logueados a la vez en la misma PC, cada uno en su pestaña de la misma ventana, y cada cambio auditado a nombre de quien lo hizo.
 - Buscar y abrir un animal es rápido. Cargar una consulta deja consultar el historial al mismo tiempo.
-- Lo que carga una ventana (o, más adelante, otra PC) se ve en las demás sin reiniciar.
+- Lo que carga una sesión (o, más adelante, otra PC) se ve en las demás sin reiniciar.
 - Los pendientes "Para la fase 7" de `docs/PLAN.md` quedan cubiertos (ver la lista de control al final).
 
 ## Fuera de alcance
@@ -28,9 +30,9 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
 - Migraciones automáticas al arrancar: la base se prepara con `alembic upgrade head` (fase 8, README).
 
 ## Anti-objetivos (sería un fracaso aunque funcione)
-- Un cambio queda registrado a nombre de otro usuario porque se escribió en la ventana equivocada.
-- Una ventana muestra datos viejos y alguien pisa lo que cargó otro sin enterarse. Hay una excepción aceptada: los diálogos cortos (ver "Ediciones simultáneas").
-- Una ventana deja un bloqueo de la base tomado y frena a la otra.
+- Un cambio queda registrado a nombre de otro usuario porque se escribió en la sesión equivocada.
+- Una sesión muestra datos viejos y alguien pisa lo que cargó otro sin enterarse. Hay una excepción aceptada: los diálogos cortos (ver "Ediciones simultáneas").
+- Una sesión deja un bloqueo de la base tomado y frena a la otra.
 - La interfaz es la única barrera de permisos: el servicio siempre vuelve a validar, y la interfaz solo oculta o deshabilita.
 - Un error de validación aparece en inglés o como un traceback.
 
@@ -45,10 +47,10 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
 
 **Cómo se conecta la interfaz con la base:**
 - **A) Una conexión corta por acción.** Elegido por el usuario. Cada acción (abrir ficha, buscar, guardar) abre una sesión, llama al servicio, hace commit o rollback y la cierra. Las fichas se recargan al volver a mostrarse. Nunca queda un bloqueo tomado, y las ediciones simultáneas de consultas y estudios se detectan con la `version` que ya tienen.
-- **B) Una sesión abierta por ventana.** Descartado: cada ventana ve datos viejos y puede dejar tomados los bloqueos (`FOR UPDATE`) que usan los servicios mientras alguien tiene un formulario a medias.
+- **B) Una sesión de base abierta por usuario.** Descartado: cada usuario ve datos viejos y puede dejar tomados los bloqueos (`FOR UPDATE`) que usan los servicios mientras alguien tiene un formulario a medias.
 - **C) Como A, pero en segundo plano.** Descartado por ahora: con la base local cada acción tarda milisegundos, y agrega complejidad sin beneficio visible.
 
-**Navegación dentro de la ventana de un usuario** (vistos en bocetos):
+**Navegación dentro de la sesión de un usuario** (vistos en bocetos):
 - **Buscador fijo a la izquierda y fichas en pestañas a la derecha.** Elegido por el usuario.
 - **Una pantalla por vez, con "Volver".** Descartado: solo deja ver una ficha a la vez.
 
@@ -57,7 +59,8 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
 - **En un diálogo modal.** Descartado: no deja mirar el historial mientras se escribe.
 
 **Varias sesiones en la misma PC:**
-- **Una ventana por usuario logueado** (opción A del brainstorming). Elegido por el usuario, sin bloqueo por inactividad.
+- **Una sola ventana, con una pestaña por usuario logueado.** Elegido por el usuario el 2026-12-15, sin bloqueo por inactividad.
+- **Una ventana por usuario logueado.** Fue la elección inicial y se implementó en la 7a. Reemplazada: al usarla, el usuario esperaba pestañas. Se pierde ver dos usuarios lado a lado; el riesgo de escribir en la sesión equivocada se compensa con la identidad visible (ver "Arranque y sesiones de usuario").
 - **Un solo usuario con "Cambiar usuario"**. Descartado.
 
 ## Diseño
@@ -69,24 +72,24 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
   3. Comprueba que la base responda y tenga el esquema.
   4. Si no hay usuarios (`hay_usuarios`), abre el **asistente de primer arranque**. Si hay, abre el **login**.
 - Un error de configuración o de conexión muestra un mensaje claro (qué falta y dónde se configura) y cierra la app.
-- **Una ventana principal por usuario.** El objeto `Usuario` que devuelve `autenticar` queda como actor de esa ventana. Desde el menú "Sesión":
-  - **"Abrir otra sesión…"** muestra el login. Si es correcto, abre otra ventana principal para ese usuario. Si ese usuario ya tiene una ventana abierta, se trae al frente esa misma en lugar de abrir otra (decisión mía).
-  - **"Cerrar sesión"** cierra esa ventana. Si era la última, vuelve al login.
-  - Cerrar la ventana con la X equivale a "Cerrar sesión".
-  - **"Salir"** cierra todas las ventanas. Si alguna tiene cambios sin guardar, pregunta antes.
-- **Identidad visible:** la barra superior de cada ventana muestra el nombre y el rol (Propietario, Veterinario o Usuario) sobre un color propio del usuario. El título de la ventana es `DocVet — <nombre>`.
+- **Una única ventana principal, con una pestaña por usuario.** Es `VentanaPrincipal`, y el contenido de cada pestaña es un `SesionUsuario`. El objeto `Usuario` que devuelve `autenticar` queda como actor de esa sesión. El menú es uno solo y actúa sobre la sesión de la pestaña activa. Desde el menú "Sesión":
+  - **"Abrir otra sesión…"** muestra el login. Si es correcto, abre una pestaña para ese usuario en la misma ventana. Si ese usuario ya tiene una pestaña, se activa esa en lugar de abrir otra (decisión mía).
+  - **"Cerrar sesión"** cierra la pestaña de ese usuario, y pregunta antes si tiene cambios sin guardar. Si era la última, se oculta la ventana y vuelve el login.
+  - La ✕ de la pestaña de un usuario equivale a "Cerrar sesión" de ese usuario.
+  - **"Salir"** cierra todas las sesiones y la app. Si alguna tiene cambios sin guardar, pregunta una sola vez e indica de quién son. La X de la ventana equivale a "Salir" (decisión mía).
+- **Identidad visible:** cada pestaña de usuario lleva su nombre y un círculo de su color. Adentro, la barra superior de la sesión muestra el nombre y el rol (Propietario, Veterinario o Usuario) sobre un color propio del usuario. El título de la ventana es `DocVet — <nombre>`, con el usuario de la pestaña activa.
   - El color sale de una paleta fija de 8 colores, según `usuario.id % 8`. Así no hace falta migrar (decisión mía).
-- Un `ContextoApp` (o similar) reúne `Settings`, la fábrica de sesiones y el registro de ventanas abiertas. Se pasa a cada ventana: nada global.
+- Un `ContextoApp` (o similar) reúne `Settings`, la fábrica de sesiones de la base y los avisos. Se pasa a la ventana y a cada sesión: nada global.
 
 ### Acceso a datos desde la interfaz
 - Un único ayudante centraliza el ciclo "abrir sesión → servicio → commit/rollback → cerrar". Por ejemplo, `ejecutar(fn)` o un context manager `transaccion()`. Todas las pantallas lo usan.
 - **Los datos que una pantalla muestra se leen dentro de esa misma sesión.** Se cargan en los widgets o en objetos simples antes de cerrarla, para no tocar relaciones perezosas de objetos desconectados (eso fallaría con `DetachedInstanceError`).
-- **Recarga:** cada ficha se recarga cuando su pestaña vuelve a estar visible, cuando la ventana vuelve a tener el foco y después de cada acción que la modifica. Así lo que carga otra ventana aparece sin hacer nada.
+- **Recarga:** cada ficha se recarga cuando su pestaña vuelve a estar visible (también al cambiar de usuario), cuando la ventana vuelve a tener el foco y después de cada acción que la modifica. Así lo que carga otra sesión aparece sin hacer nada.
 - **Errores:**
   - `DocVetError` → mensaje con el texto del error, que ya está en castellano.
   - `ConsultaModificada` / `EstudioModificado` → mensaje y opción "Recargar". El borrador no se descarta sin preguntar.
   - `AdjuntoCorrupto` → mensaje, y el archivo no se abre.
-  - `PermisoDenegado` → mensaje, y se refrescan los permisos de la ventana (pudieron haber cambiado desde otra sesión).
+  - `PermisoDenegado` → mensaje, y se refrescan los permisos de la sesión (pudieron haber cambiado desde otra sesión).
   - `pydantic.ValidationError` → se traduce a castellano, se marca el campo y se muestra el mensaje junto al formulario. Los mensajes propios de los validadores (`ValueError`) ya están en castellano: se les quita el prefijo de pydantic. Las restricciones genéricas (obligatorio, largo máximo, fuera de rango, formato) se traducen con un mapeo por tipo de error y nombre de campo.
   - Cualquier otra excepción → mensaje genérico ("Ocurrió un error inesperado") y registro en un log. La ventana no se cae.
 - **Permisos en pantalla:** los botones de edición se ocultan o deshabilitan con `tiene_permiso(actor, ...)`. Los permisos se refrescan con `actor_vigente` cada vez que se recarga una ficha.
@@ -94,15 +97,17 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
   - En las consultas y los estudios, la `version` detecta el conflicto (ver más abajo).
   - En los clientes, los animales y los tres registros de sanidad, **gana el último que guarda**. Estos servicios no tienen `version` y no se agrega.
   - Para achicar el riesgo, cada diálogo de edición lee los datos de la base al abrirse, nunca de lo que muestra la ficha.
-- **Usuario dado de baja con la ventana abierta** (decisión mía):
-  - En la próxima recarga o acción de esa ventana, `actor_vigente` muestra que el usuario ya no está activo (o que no existe).
-  - La ventana muestra "Tu usuario fue dado de baja" y se cierra sin preguntar por los cambios sin guardar. Si había pestañas de consulta con cambios, el aviso dice que esos cambios no se guardaron. Si era la última ventana, vuelve al login.
-  - Resetearle la contraseña no le cierra la ventana: la clave nueva rige en el próximo login.
+- **Usuario dado de baja con la sesión abierta** (decisión mía):
+  - En la próxima recarga o acción de esa sesión, o al pasar a su pestaña, `actor_vigente` muestra que el usuario ya no está activo (o que no existe).
+  - Se muestra "Tu usuario fue dado de baja" y la sesión se cierra sin preguntar por los cambios sin guardar. Si había pestañas de consulta con cambios, el aviso dice que esos cambios no se guardaron. Si era la última sesión, vuelve al login.
+  - Resetearle la contraseña no le cierra la sesión: la clave nueva rige en el próximo login.
   - Un cambio de permisos solo actualiza qué botones se ven.
 
 ### Ventana principal
 ```
-┌ ● Dra. Pérez · Veterinaria ─ Sesión ▾  Usuarios  Mi cuenta ───────────────┐
+┌ Sesión ▾  Usuarios  Mi cuenta ────────────────────────────────────────────┐
+│ [● Dra. Pérez ✕] [● Juan Gómez ✕]                                         │
+│ ● Dra. Pérez · Veterinario                                                │
 │ [Buscar: apellido, nombre, teléfono, mascota] │ [Gómez, Laura] [Toby ✕] … │
 │ Gómez, Laura · 11-4455-6677                    │                            │
 │    Toby · Mishi                                │     ficha seleccionada     │
@@ -119,7 +124,7 @@ Las fases 2 a 6 dejaron toda la lógica de la ficha médica en servicios sin Qt.
   - Si un cliente o animal ya está abierto, se activa su pestaña en vez de abrir otra.
   - Las pestañas se cierran con ✕. Las que tienen cambios sin guardar muestran ● y preguntan antes de cerrarse.
 - **Menú:**
-  - "Usuarios" aparece solo para el propietario.
+  - "Usuarios" aparece solo cuando la pestaña activa es la del propietario.
   - "Mi cuenta" aparece para todos.
 
 ### Ficha del cliente (pestaña)
@@ -202,7 +207,7 @@ Toby · Perro, Caniche · Macho castrado · 7 años 3 meses · Dueña: Gómez, L
   - Casillas de permisos con las etiquetas en castellano, por ejemplo "Editar clientes" para `clientes.editar` (`asignar_permisos`).
   - "Es veterinario" y la matrícula (`definir_veterinario`).
 - El propietario figura en la lista, pero no se le pueden quitar permisos (los tiene todos). Sí puede cargar su matrícula.
-- La administración se abre como una pestaña más de la ventana del propietario (decisión mía, por coherencia).
+- La administración se abre como una pestaña más dentro de la sesión del propietario (decisión mía, por coherencia).
 
 ### Estructura de código
 ```
@@ -210,13 +215,15 @@ src/docvet/
   __main__.py            # python -m docvet
   app.py                 # arranque: settings, engine, primer arranque/login, ContextoApp
   ui/
-    contexto.py          # ContextoApp, transaccion(), registro de ventanas
+    contexto.py          # ContextoApp, transaccion()
     errores.py           # traducción de excepciones y ValidationError a mensajes
     colores.py           # paleta por usuario
     widgets/             # piezas reutilizables (campo de fecha opcional, selector de veterinario,
                          #   diálogo de motivo, diálogo de clave de recuperación, buscador de clientes)
     login.py, primer_arranque.py, mi_cuenta.py, usuarios.py
-    ventana_principal.py, buscador.py
+    ventana_principal.py   # ventana única: menú y una pestaña por usuario
+    sesion_usuario.py      # contenido de cada usuario: barra, buscador y fichas
+    buscador.py
     ficha_cliente.py, ficha_animal.py
     sanidad.py, clinica.py (lista + pestaña de consulta), estudios.py
 ```
@@ -232,7 +239,7 @@ Es orientativa: el plan puede reagruparla.
 - **Casos clave:**
   - Primer arranque → clave de recuperación → ventana principal.
   - Login incorrecto.
-  - Dos ventanas de usuarios distintos: lo que guarda una aparece en la otra al recargar, y el `created_by` es el de cada uno.
+  - Dos sesiones de usuarios distintos: lo que guarda una aparece en la otra al volver a su pestaña, y el `created_by` es el de cada uno.
   - Conflicto de versión en la consulta y en el estudio.
   - "Marcar el resto como normal".
   - Adjuntar, abrir (simulando la app del sistema) y descargar un archivo. Un archivo corrupto no se abre.

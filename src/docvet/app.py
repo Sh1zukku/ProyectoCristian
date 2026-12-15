@@ -2,7 +2,8 @@
 
 1. Carga la configuración y verifica que la base responda y tenga las tablas.
 2. Si no hay usuarios, abre el asistente de primer arranque; si no, el login.
-3. Cada usuario que entra tiene su ventana. Al cerrarse la última, vuelve el login.
+3. Hay una sola ventana, con una pestaña por usuario que entra. Al cerrarse la
+   última sesión, vuelve el login.
 """
 
 import logging
@@ -23,7 +24,7 @@ from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.login import LoginDialogo
 from docvet.ui.primer_arranque import PrimerArranqueDialogo
-from docvet.ui.sesiones import RegistroVentanas
+from docvet.ui.ventana_principal import VentanaPrincipal
 
 MENSAJE_SIN_CONEXION = (
     "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo "
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     assert isinstance(app, QApplication)
     app.setApplicationName("DocVet")
     app.setStyle("Fusion")
-    # Al cerrar la última ventana se vuelve al login: la app sale de forma explícita.
+    # Sin sesiones se oculta la ventana y vuelve el login: la app sale de forma explícita.
     app.setQuitOnLastWindowClosed(False)
     _configurar_log()
     cargar_entorno(Path.cwd())
@@ -108,9 +109,9 @@ def main(argv: list[str] | None = None) -> int:
         if usuario is None:
             app.quit()
         else:
-            registro.abrir(usuario)
+            ventana.abrir(usuario)
 
-    registro = RegistroVentanas(contexto, pedir_login=pedir_login, al_quedar_vacio=al_quedar_vacio)
+    ventana = VentanaPrincipal(contexto, pedir_login=pedir_login, al_quedar_vacio=al_quedar_vacio)
 
     usuario: Usuario | None = None
     if hay_que_hacer_primer_arranque(contexto):
@@ -123,5 +124,5 @@ def main(argv: list[str] | None = None) -> int:
         usuario = pedir_login(None)
     if usuario is None:
         return 0
-    registro.abrir(usuario)
+    ventana.abrir(usuario)
     return app.exec()

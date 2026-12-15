@@ -21,7 +21,7 @@ from docvet.ui.formularios import etiqueta_mensaje
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN, CamposClaveNueva
 
 if TYPE_CHECKING:
-    from docvet.ui.ventana_principal import VentanaPrincipal
+    from docvet.ui.sesion_usuario import SesionUsuario
 
 MENSAJE_CLAVE_CAMBIADA = "Tu contraseña se cambió."
 
@@ -33,9 +33,9 @@ def _campo_clave() -> QLineEdit:
 
 
 class MiCuentaDialogo(QDialog):
-    def __init__(self, ventana: "VentanaPrincipal") -> None:
-        super().__init__(ventana)
-        self.ventana = ventana
+    def __init__(self, sesion: "SesionUsuario") -> None:
+        super().__init__(sesion)
+        self.sesion = sesion
         self.setWindowTitle("Mi cuenta")
 
         disposicion = QVBoxLayout(self)
@@ -43,7 +43,7 @@ class MiCuentaDialogo(QDialog):
         disposicion.addWidget(self._crear_grupo_regenerar())
         disposicion.addWidget(self._crear_grupo_recuperacion())
 
-        es_propietario = bool(ventana.actor.es_propietario)
+        es_propietario = bool(sesion.actor.es_propietario)
         self.grupo_regenerar.setVisible(es_propietario)
         self.grupo_recuperacion.setVisible(es_propietario)
 
@@ -111,10 +111,10 @@ class MiCuentaDialogo(QDialog):
         if not self.claves_nuevas.coinciden():
             self._mensaje_clave.setText(MENSAJE_NO_COINCIDEN)
             return
-        actor = self.ventana.actor
+        actor = self.sesion.actor
         actual = self.campo_actual.text()
         nueva = self.claves_nuevas.clave()
-        hecho = self.ventana.intentar(
+        hecho = self.sesion.intentar(
             lambda s: cambiar_clave_propia(s, actor, actual, nueva),
             mostrar=self._mensaje_clave.setText,
         )
@@ -122,30 +122,30 @@ class MiCuentaDialogo(QDialog):
             return
         self.campo_actual.clear()
         self.claves_nuevas.limpiar()
-        self.ventana.contexto.avisos.informar(self, MENSAJE_CLAVE_CAMBIADA)
+        self.sesion.contexto.avisos.informar(self, MENSAJE_CLAVE_CAMBIADA)
 
     def _regenerar(self) -> None:
         self._mensaje_regenerar.clear()
-        actor = self.ventana.actor
+        actor = self.sesion.actor
         actual = self.campo_actual_regenerar.text()
-        hecho = self.ventana.intentar(
+        hecho = self.sesion.intentar(
             lambda s: regenerar_clave_recuperacion(s, actor, actual),
             mostrar=self._mensaje_regenerar.setText,
         )
         if hecho is None:
             return
         self.campo_actual_regenerar.clear()
-        self.ventana.contexto.avisos.mostrar_clave_recuperacion(self, hecho.valor)
+        self.sesion.contexto.avisos.mostrar_clave_recuperacion(self, hecho.valor)
 
     def _cambiar_con_recuperacion(self) -> None:
         self._mensaje_recuperacion.clear()
         if not self.claves_recuperacion.coinciden():
             self._mensaje_recuperacion.setText(MENSAJE_NO_COINCIDEN)
             return
-        actor = self.ventana.actor
+        actor = self.sesion.actor
         recuperacion = self.campo_recuperacion.text()
         nueva = self.claves_recuperacion.clave()
-        hecho = self.ventana.intentar(
+        hecho = self.sesion.intentar(
             lambda s: cambiar_clave_con_recuperacion(s, actor, recuperacion, nueva),
             mostrar=self._mensaje_recuperacion.setText,
         )
@@ -153,5 +153,5 @@ class MiCuentaDialogo(QDialog):
             return
         self.campo_recuperacion.clear()
         self.claves_recuperacion.limpiar()
-        self.ventana.contexto.avisos.mostrar_clave_recuperacion(self, hecho.valor)
-        self.ventana.contexto.avisos.informar(self, MENSAJE_CLAVE_CAMBIADA)
+        self.sesion.contexto.avisos.mostrar_clave_recuperacion(self, hecho.valor)
+        self.sesion.contexto.avisos.informar(self, MENSAJE_CLAVE_CAMBIADA)

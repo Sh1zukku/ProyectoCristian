@@ -93,7 +93,7 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
 
 ## Funcionalidades de interfaz (etapa 1)
 1. Login y asistente de primer arranque.
-2. Ventana principal: buscador de clientes (por apellido, nombre, teléfono o nombre de mascota).
+2. Una sola ventana principal. Si entran varios usuarios en la misma PC, cada uno es una **pestaña de esa ventana**, nunca otra ventana. Dentro de cada pestaña: buscador de clientes (por apellido, nombre, teléfono o nombre de mascota).
 3. Ficha del cliente: datos y lista de animales.
 4. Ficha del animal con 3 pestañas: Sanidad, Historia clínica y Estudios.
 5. Administración de usuarios (solo propietario): alta, baja, reseteo de clave y casillas de permisos.
@@ -180,11 +180,12 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - Si llega `EstudioModificado`, se muestra el mensaje y se ofrece recargar. Si llega `AdjuntoCorrupto`, se muestra el mensaje y no se abre el archivo.
 7. **Interfaz PySide6:** login, primer arranque, búsqueda, fichas, pestañas y administración de usuarios. Tests de humo con pytest-qt.
    - Diseño en `docs/superpowers/specs/2026-12-14-fase-7-interfaz-design.md`. Se entrega en tres sub-fases (7a, 7b y 7c), cada una con su plan y su PR.
-   - **7a completada (2026-12-14):** arranque (`python -m docvet`), primer arranque, login, "Olvidé mi contraseña", una ventana por usuario con varias sesiones a la vez, Mi cuenta y administración de usuarios. Plan en `docs/superpowers/plans/2026-12-14-fase-7a-base-y-cuentas.md`.
+   - **7a completada (2026-12-14):** arranque (`python -m docvet`), primer arranque, login, "Olvidé mi contraseña", varias sesiones a la vez, Mi cuenta y administración de usuarios. Plan en `docs/superpowers/plans/2026-12-14-fase-7a-base-y-cuentas.md`.
+     - **Cambio del 2026-12-15 (pedido por el usuario):** las sesiones son pestañas de una única ventana. La 7a abría una ventana por usuario. `VentanaPrincipal` tiene el menú y las pestañas de usuarios; `SesionUsuario` es el contenido de cada usuario. La ✕ de una pestaña cierra esa sesión y la X de la ventana sale de la app.
      - Piezas para la 7b y la 7c:
-       - Las acciones van por `VentanaPrincipal.intentar` (sesión corta, errores en castellano y revisión del usuario si llega `PermisoDenegado`).
-       - Las fichas se abren con `abrir_pestana(clave, titulo, crear)`. Una pestaña con borrador define `tiene_cambios()`.
-       - Los botones se refrescan con la señal `actor_actualizado`.
+       - Las acciones van por `SesionUsuario.intentar` (sesión corta, errores en castellano y revisión del usuario si llega `PermisoDenegado`).
+       - Las fichas se abren con `SesionUsuario.abrir_pestana(clave, titulo, crear)`. Una pestaña con borrador define `tiene_cambios()`.
+       - Los botones se refrescan con la señal `actor_actualizado`, que también se emite al cambiar de usuario.
        - Los modales pasan por `contexto.avisos`, que los tests reemplazan con `AvisosFalsos`.
      - La app lee el `.env` de la carpeta desde donde se ejecuta, como las migraciones.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.

@@ -10,7 +10,7 @@ from docvet.services.autenticacion import PropietarioCreado, autenticar
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.widgets.clave_nueva import MENSAJE_NO_COINCIDEN, CamposClaveNueva
-from tests.ui.conftest import RegistroDePrueba
+from tests.ui.conftest import VentanaDePrueba
 from tests.ui.soporte import AvisosFalsos
 
 
@@ -32,30 +32,28 @@ def _mensaje(grupo) -> str:
     return grupo.findChild(QLabel, "mensaje").text()
 
 
-def test_empleado_solo_ve_cambiar_clave(
-    qtbot: QtBot, registro: RegistroDePrueba, empleado: Usuario
-):
-    d = MiCuentaDialogo(registro.abrir(empleado))
+def test_empleado_solo_ve_cambiar_clave(qtbot: QtBot, ventana: VentanaDePrueba, empleado: Usuario):
+    d = MiCuentaDialogo(ventana.abrir(empleado))
     assert not d.grupo_clave.isHidden()
     assert d.grupo_regenerar.isHidden()
     assert d.grupo_recuperacion.isHidden()
 
 
 def test_propietario_ve_los_tres_grupos(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
 ):
-    d = MiCuentaDialogo(registro.abrir(propietario))
+    d = MiCuentaDialogo(ventana.abrir(propietario))
     assert not d.grupo_regenerar.isHidden() and not d.grupo_recuperacion.isHidden()
 
 
 def test_cambiar_clave_propia(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     empleado: Usuario,
     avisos: AvisosFalsos,
 ):
-    d = MiCuentaDialogo(registro.abrir(empleado))
+    d = MiCuentaDialogo(ventana.abrir(empleado))
     d.campo_actual.setText("clave-empleado")
     _poner(d.claves_nuevas, "nueva-clave-1")
     d.boton_cambiar.click()
@@ -64,8 +62,8 @@ def test_cambiar_clave_propia(
     assert _puede_entrar(contexto, "empleado", "nueva-clave-1")
 
 
-def test_clave_actual_incorrecta(qtbot: QtBot, registro: RegistroDePrueba, empleado: Usuario):
-    d = MiCuentaDialogo(registro.abrir(empleado))
+def test_clave_actual_incorrecta(qtbot: QtBot, ventana: VentanaDePrueba, empleado: Usuario):
+    d = MiCuentaDialogo(ventana.abrir(empleado))
     d.campo_actual.setText("mala")
     _poner(d.claves_nuevas, "nueva-clave-1")
     d.boton_cambiar.click()
@@ -73,9 +71,9 @@ def test_clave_actual_incorrecta(qtbot: QtBot, registro: RegistroDePrueba, emple
 
 
 def test_claves_nuevas_distintas(
-    qtbot: QtBot, contexto: ContextoApp, registro: RegistroDePrueba, empleado: Usuario
+    qtbot: QtBot, contexto: ContextoApp, ventana: VentanaDePrueba, empleado: Usuario
 ):
-    d = MiCuentaDialogo(registro.abrir(empleado))
+    d = MiCuentaDialogo(ventana.abrir(empleado))
     d.campo_actual.setText("clave-empleado")
     _poner(d.claves_nuevas, "nueva-clave-1", "nueva-clave-2")
     d.boton_cambiar.click()
@@ -85,12 +83,12 @@ def test_claves_nuevas_distintas(
 
 def test_propietario_regenera_clave(
     qtbot: QtBot,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     avisos: AvisosFalsos,
     primer_arranque_ui: PropietarioCreado,
 ):
-    d = MiCuentaDialogo(registro.abrir(propietario))
+    d = MiCuentaDialogo(ventana.abrir(propietario))
     d.campo_actual_regenerar.setText("clave-dueno")
     d.boton_regenerar.click()
     assert len(avisos.claves) == 1
@@ -98,9 +96,9 @@ def test_propietario_regenera_clave(
 
 
 def test_regenerar_con_clave_incorrecta(
-    qtbot: QtBot, registro: RegistroDePrueba, propietario: Usuario, avisos: AvisosFalsos
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, avisos: AvisosFalsos
 ):
-    d = MiCuentaDialogo(registro.abrir(propietario))
+    d = MiCuentaDialogo(ventana.abrir(propietario))
     d.campo_actual_regenerar.setText("mala")
     d.boton_regenerar.click()
     assert avisos.claves == []
@@ -111,13 +109,13 @@ def test_regenerar_con_clave_incorrecta(
 def test_propietario_cambia_con_recuperacion(
     qtbot: QtBot,
     contexto: ContextoApp,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     propietario: Usuario,
     avisos: AvisosFalsos,
     primer_arranque_ui: PropietarioCreado,
     repetir: str | None,
 ):
-    d = MiCuentaDialogo(registro.abrir(propietario))
+    d = MiCuentaDialogo(ventana.abrir(propietario))
     d.campo_recuperacion.setText(primer_arranque_ui.clave_recuperacion)
     _poner(d.claves_recuperacion, "otra-clave-9", repetir)
     d.boton_cambiar_recuperacion.click()
@@ -132,12 +130,12 @@ def test_propietario_cambia_con_recuperacion(
 
 def test_menu_mi_cuenta_abre_el_dialogo(
     qtbot: QtBot,
-    registro: RegistroDePrueba,
+    ventana: VentanaDePrueba,
     empleado: Usuario,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    v = registro.abrir(empleado)
+    sesion = ventana.abrir(empleado)
     llamado: list[bool] = []
-    monkeypatch.setattr(v, "abrir_mi_cuenta", lambda: llamado.append(True))
-    v.accion_mi_cuenta.trigger()
+    monkeypatch.setattr(sesion, "abrir_mi_cuenta", lambda: llamado.append(True))
+    ventana.accion_mi_cuenta.trigger()
     assert llamado == [True]

@@ -5,9 +5,12 @@ transacción externa: cada ``commit`` de la interfaz es un savepoint y todo se
 revierte al terminar el test.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication
+from pytestqt.qtbot import QtBot
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -17,7 +20,7 @@ from docvet.services.autenticacion import PropietarioCreado, crear_propietario_i
 from docvet.services.esquemas import NuevoUsuario
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
-from docvet.ui.sesiones import RegistroVentanas
+from docvet.ui.ventana_principal import VentanaPrincipal
 from tests.ui.soporte import AvisosFalsos
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
@@ -69,8 +72,8 @@ def empleado(contexto: ContextoApp, propietario: Usuario) -> Usuario:
         return crear_usuario(session, propietario, DATOS_EMPLEADO)
 
 
-class RegistroDePrueba(RegistroVentanas):
-    """Registro con login simulado: ``logins`` son las respuestas que dará."""
+class VentanaDePrueba(VentanaPrincipal):
+    """Ventana con login simulado: ``logins`` son las respuestas que dará."""
 
     def __init__(self, contexto: ContextoApp) -> None:
         self.logins: list[Usuario] = []
@@ -83,8 +86,20 @@ class RegistroDePrueba(RegistroVentanas):
 
 
 @pytest.fixture
-def registro(contexto: ContextoApp) -> Iterator[RegistroDePrueba]:
-    registro = RegistroDePrueba(contexto)
-    yield registro
-    for ventana in registro.ventanas():
-        ventana.cerrar_forzado()
+def ventana(qtbot: QtBot, contexto: ContextoApp) -> Iterator[VentanaDePrueba]:
+    ventana = VentanaDePrueba(contexto)
+    yield ventana
+    for sesion in ventana.sesiones():
+        sesion.cerrar_forzado()
+    ventana.deleteLater()
+
+
+@pytest.fixture
+def activar(ventana: VentanaDePrueba, monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    """Simula que la ventana vuelve a tener el foco."""
+
+    def _activar() -> None:
+        monkeypatch.setattr(ventana, "isActiveWindow", lambda: True)
+        QApplication.sendEvent(ventana, QEvent(QEvent.Type.ActivationChange))
+
+    return _activar
