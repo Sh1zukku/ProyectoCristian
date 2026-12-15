@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog, QPushButton
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
@@ -11,6 +11,7 @@ from docvet.models.estudios import Estudio
 from docvet.models.paciente import Paciente
 from docvet.services.estudios import anular_estudio, listar_estudios
 from docvet.ui.estudio_dialogo import ETIQUETAS_ESTUDIO, EstudioDialogo
+from docvet.ui.mover_estudio_dialogo import MoverEstudioDialogo
 from docvet.ui.panel_archivos import PanelArchivos
 from docvet.ui.presentacion import formatear_fecha, resumir, texto_anulacion, texto_consulta
 from docvet.ui.seccion_detalle import SeccionConDetalle
@@ -51,6 +52,10 @@ class SeccionEstudios(SeccionConDetalle[Estudio]):
         super().__init__(sesion, paciente_id)
         self.archivos = PanelArchivos(sesion, self.puede)
         self.panel_derecho.addWidget(self.archivos, 1)
+        self.boton_mover = QPushButton("Mover a otro animal…")
+        self.boton_mover.hide()  # hasta leer los datos
+        self.boton_mover.clicked.connect(lambda: self.abrir_mover())
+        self.acciones.insertWidget(1, self.boton_mover)
         self.recargar()
 
     def listar(self, session: Session, *, incluir_anulados: bool) -> list[Estudio]:
@@ -76,6 +81,9 @@ class SeccionEstudios(SeccionConDetalle[Estudio]):
 
     def actualizar_acciones(self, paciente: Paciente, registro: Estudio | None) -> None:
         super().actualizar_acciones(paciente, registro)
+        # También si el animal está dado de baja: se está corrigiendo un error.
+        self.boton_mover.setVisible(self.puede(Permiso.ESTUDIOS_EDITAR))
+        self.boton_mover.setEnabled(registro is not None and not registro.anulado)
         self.archivos.mostrar(
             registro,
             paciente_activo=paciente.activo,
@@ -88,6 +96,13 @@ class SeccionEstudios(SeccionConDetalle[Estudio]):
         """Devuelve el id del estudio guardado, o ``None`` si se canceló."""
         dialogo = EstudioDialogo(self.sesion, paciente_id=self.paciente_id, estudio_id=estudio_id)
         return dialogo.estudio_id if dialogo.exec() == QDialog.DialogCode.Accepted else None
+
+    def abrir_mover(self) -> bool:
+        registro = self.elegido()
+        if registro is None:
+            return False
+        dialogo = MoverEstudioDialogo(self.sesion, registro.id)
+        return dialogo.exec() == QDialog.DialogCode.Accepted
 
     def crear(self) -> None:
         estudio_id = self.abrir_dialogo(None)

@@ -199,3 +199,47 @@ def test_animal_dado_de_baja_no_admite_cargas(
     seccion = abrir(ventana, propietario, paciente.id)
     assert not seccion.boton_nuevo.isEnabled() and not seccion.boton_editar.isEnabled()
     assert seccion.boton_anular.isEnabled()
+
+
+def test_boton_mover(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    estudio: Estudio,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """También desde un animal dado de baja: se está corrigiendo un error."""
+    with contexto.transaccion() as s:
+        dar_de_baja_paciente(s, propietario, paciente.id, None)
+    seccion = abrir(ventana, propietario, paciente.id)
+    abiertos: list[int] = []
+    monkeypatch.setattr(seccion, "abrir_mover", lambda: abiertos.append(1))
+    assert seccion.boton_mover.text() == "Mover a otro animal…"
+    assert not seccion.boton_mover.isHidden() and seccion.boton_mover.isEnabled()
+    seccion.boton_mover.click()
+    assert abiertos == [1]
+
+
+def test_un_estudio_anulado_no_se_mueve(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    estudio: Estudio,
+):
+    seccion = abrir(ventana, propietario, paciente.id)
+    seccion.casilla_anulados.setChecked(True)
+    seccion.boton_anular.click()
+    assert not seccion.boton_mover.isEnabled()
+
+
+def test_mover_sin_permiso(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    empleado: Usuario,
+    paciente: Paciente,
+    estudio: Estudio,
+):
+    assert abrir(ventana, empleado, paciente.id).boton_mover.isHidden()
