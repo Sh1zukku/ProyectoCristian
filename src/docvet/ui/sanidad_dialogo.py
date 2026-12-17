@@ -1,5 +1,6 @@
 """Alta y edición de un registro sanitario, del tipo que sea."""
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import TipoDesparasitacion
 from docvet.services.pacientes import obtener_paciente
+from docvet.services.recordatorios import recordatorios_activos
 from docvet.ui.formularios import construir, etiqueta_mensaje
 from docvet.ui.sanidad_tipos import ClaseCampo, TipoSanitario
 from docvet.ui.widgets.fecha import (
@@ -26,9 +28,18 @@ from docvet.ui.widgets.fecha import (
     leer_fecha,
     sin_rueda,
 )
+from docvet.ui.widgets.recordatorio import CasillaRecordatorio
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
+
+
+@dataclass(frozen=True)
+class _Leido:
+    paciente: Paciente
+    registro: Any | None  # ``None`` en un alta
+    correo: str | None
+    recordatorios: bool  # si están configurados
 
 
 class SanidadDialogo(QDialog):
@@ -56,31 +67,46 @@ class SanidadDialogo(QDialog):
         self.boton_guardar.clicked.connect(self._guardar)
 
         leido = self._leer()
-        paciente, registro = leido if leido is not None else (None, None)
+        paciente = leido.paciente if leido is not None else None
+        registro = leido.registro if leido is not None else None
         self.boton_guardar.setEnabled(leido is not None)
 
         formulario = QFormLayout()
         self.campos: dict[str, QWidget] = {}
+        self.recordatorio = CasillaRecordatorio()
         for campo in tipo.campos:
             widget = _crear_campo(campo.clase, paciente)
             if registro is not None:
                 _fijar(widget, getattr(registro, campo.nombre))
             self.campos[campo.nombre] = widget
             formulario.addRow(f"{campo.etiqueta}:", widget)
+            if isinstance(widget, CampoFechaOpcional):
+                self.recordatorio.seguir(widget)
+                formulario.addRow("", self.recordatorio)
+        if leido is not None:
+            self.recordatorio.mostrar(leido.correo, leido.recordatorios)
+        if registro is not None:
+            self.recordatorio.fijar(registro.enviar_recordatorio)
 
         disposicion = QVBoxLayout(self)
         disposicion.addLayout(formulario)
         disposicion.addWidget(self.mensaje)
         disposicion.addWidget(self.boton_guardar)
 
-    def _leer(self) -> tuple[Paciente, Any] | None:
+    def _leer(self) -> _Leido | None:
         actor = self.sesion.actor
 
-        def leer(session: Session) -> tuple[Paciente, Any]:
+        def leer(session: Session) -> _Leido:
             paciente = obtener_paciente(session, actor, self.paciente_id)
-            if self.registro_id is None:
-                return paciente, None
-            return paciente, self.tipo.obtener(session, actor, self.registro_id)
+            registro = None
+            if self.registro_id is not None:
+                registro = self.tipo.obtener(session, actor, self.registro_id)
+            return _Leido(
+                paciente=paciente,
+                registro=registro,
+                correo=paciente.cliente.correo,
+                recordatorios=recordatorios_activos(session, actor),
+            )
 
         hecho = self.sesion.intentar(leer, mostrar=self.mensaje.setText)
         return None if hecho is None else hecho.valor
@@ -88,6 +114,7 @@ class SanidadDialogo(QDialog):
     def _guardar(self) -> None:
         self.mensaje.clear()
         valores = {nombre: _valor(widget) for nombre, widget in self.campos.items()}
+        valores["enviar_recordatorio"] = self.recordatorio.valor()
         datos = construir(self.tipo.modelo, valores, self.tipo.etiquetas)
         if isinstance(datos, str):
             self.mensaje.setText(datos)
@@ -104,6 +131,8 @@ class SanidadDialogo(QDialog):
         if hecho is None:
             return
         self.registro_id = hecho.valor
+        if registro_id is None:
+            self.sesion.preguntar_avisos_anteriores((self.tipo.registro, hecho.valor), self)
         self.sesion.datos_modificados.emit()
         self.accept()
 

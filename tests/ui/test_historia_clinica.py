@@ -291,3 +291,56 @@ def test_un_motivo_largo_no_esconde_al_veterinario(
     QApplication.processEvents()
     encabezado = seccion.lista.horizontalHeader()
     assert encabezado.length() <= seccion.lista.viewport().width()
+
+
+# --- Recordatorio ---
+
+
+def test_detalle_de_la_consulta_con_su_recordatorio(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+):
+    cargar(contexto, propietario, paciente, 11, fecha_control=date(2027, 12, 20))
+    seccion = abrir(ventana, propietario, paciente)
+    registro = seccion.elegido()
+    assert registro is not None
+    assert seccion.filas_detalle(registro)[-2:] == [
+        ("Fecha de control", "20/12/2027"),
+        ("Recordatorio", "Sin configurar"),
+    ]
+
+
+def test_consulta_sin_fecha_de_control_no_muestra_la_fila(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+):
+    cargar(contexto, propietario, paciente, 11)
+    seccion = abrir(ventana, propietario, paciente)
+    registro = seccion.elegido()
+    assert registro is not None
+    assert "Recordatorio" not in dict(seccion.filas_detalle(registro))
+
+
+def test_la_recarga_por_recordatorios_conserva_la_consulta_elegida(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    vieja = cargar(contexto, propietario, paciente, 1)
+    cargar(contexto, propietario, paciente, 11)
+    seccion = abrir(ventana, propietario, paciente)
+    elegir_id(seccion.lista, vieja)
+    lecturas: list[bool] = []
+    leer = seccion.leer
+    monkeypatch.setattr(seccion, "leer", lambda s: (lecturas.append(True), leer(s))[1])
+    seccion.sesion.recordatorios_actualizados.emit()
+    assert lecturas == [True] and id_elegido(seccion.lista) == vieja

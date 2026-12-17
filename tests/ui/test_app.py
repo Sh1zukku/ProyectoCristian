@@ -40,10 +40,12 @@ def test_verificar_base_sin_conexion(test_database_url: str):
         otro.dispose()
 
 
-def test_verificar_base_sin_tablas(engine: Engine):
+@pytest.mark.parametrize("tabla", ["usuario", "recordatorio"])
+def test_verificar_base_sin_tablas(engine: Engine, tabla: str):
+    # Sin «recordatorio», la base es de una versión anterior y falta migrarla.
     with engine.connect() as conexion:
         transaccion = conexion.begin()
-        conexion.execute(text("ALTER TABLE usuario RENAME TO usuario_x"))
+        conexion.execute(text(f"ALTER TABLE {tabla} RENAME TO otra"))
         try:
             with pytest.raises(ErrorDeArranque, match="alembic upgrade head"):
                 verificar_base(conexion)

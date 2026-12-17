@@ -1,5 +1,6 @@
 """Dobles de prueba para la interfaz."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtWidgets import QWidget
@@ -83,3 +84,61 @@ class PestanaFalsa(QWidget):
 
     def tiene_cambios(self) -> bool:
         return self.cambios
+
+
+def zona(ruta: Path) -> list[str]:
+    """Las líneas de la marca con que Windows señala lo que llegó por internet."""
+    return Path(f"{ruta}:Zone.Identifier").read_text(encoding="ascii").splitlines()
+
+
+class EjecutorInmediato:
+    """Corre la tarea en el momento: los tests comparten una conexión y no admiten hilos."""
+
+    def ejecutar[T](
+        self,
+        tarea: Callable[[], T],
+        al_terminar: Callable[[T], None],
+        al_fallar: Callable[[Exception], None],
+    ) -> None:
+        try:
+            resultado = tarea()
+        except Exception as error:
+            al_fallar(error)
+        else:
+            al_terminar(resultado)
+
+    def esperar(self, segundos: float) -> bool:
+        return True
+
+
+class EjecutorDiferido(EjecutorInmediato):
+    """Guarda las tareas hasta que el test las corre, como si tardaran."""
+
+    def __init__(self) -> None:
+        # (solo la tarea, la tarea con sus avisos)
+        self.tareas: list[tuple[Callable[[], object], Callable[[], None]]] = []
+        self.esperas: list[float] = []
+        self.alcanza_el_tiempo = True
+
+    def ejecutar[T](
+        self,
+        tarea: Callable[[], T],
+        al_terminar: Callable[[T], None],
+        al_fallar: Callable[[Exception], None],
+    ) -> None:
+        correr = super().ejecutar
+        self.tareas.append((tarea, lambda: correr(tarea, al_terminar, al_fallar)))
+
+    def correr_una(self) -> None:
+        _, completa = self.tareas.pop(0)
+        completa()
+
+    def esperar(self, segundos: float) -> bool:
+        self.esperas.append(segundos)
+        if not self.alcanza_el_tiempo:
+            return False
+        # Al salir no corre el ciclo de eventos: termina la tarea, pero nadie se entera.
+        while self.tareas:
+            tarea, _ = self.tareas.pop(0)
+            tarea()
+        return True

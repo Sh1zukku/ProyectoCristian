@@ -98,7 +98,9 @@ def test_alta_y_edicion(
     "tipo", [VACUNAS, ANTIRRABICAS, DESPARASITACIONES], ids=lambda tipo: tipo.titulo
 )
 def test_hay_un_campo_por_cada_dato_del_servicio(tipo: TipoSanitario):
-    assert {campo.nombre for campo in tipo.campos} == set(tipo.modelo.model_fields)
+    # La casilla del recordatorio va aparte: no es un campo más del formulario.
+    esperados = set(tipo.modelo.model_fields) - {"enviar_recordatorio"}
+    assert {campo.nombre for campo in tipo.campos} == esperados
 
 
 def test_campo_obligatorio_vacio_no_llama_al_servicio(

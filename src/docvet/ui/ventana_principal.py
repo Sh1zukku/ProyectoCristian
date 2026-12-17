@@ -4,15 +4,18 @@ El menú y el título corresponden siempre al usuario de la pestaña activa.
 """
 
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMainWindow, QTabWidget, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QTabWidget, QWidget
 
 from docvet.models.usuario import Usuario
+from docvet.services.sincronizacion import Resumen, hay_que_avisar
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.presentacion import color_de_usuario, sin_atajo
 from docvet.ui.sesion_usuario import SesionUsuario
+from docvet.ui.sincronizador import Sincronizador
 
 _LADO_ICONO = 12
 
@@ -31,6 +34,7 @@ class VentanaPrincipal(QMainWindow):
         self._al_quedar_vacio = al_quedar_vacio
         self._saliendo = False
         self._quitando = False
+        self._sincronizador: Sincronizador | None = None
 
         self.pestanas_usuarios = QTabWidget()
         self.pestanas_usuarios.setTabsClosable(True)
@@ -38,6 +42,12 @@ class VentanaPrincipal(QMainWindow):
         self.pestanas_usuarios.tabCloseRequested.connect(self._cerrar_sesion_en)
         self.pestanas_usuarios.currentChanged.connect(self._al_cambiar_de_sesion)
         self.setCentralWidget(self.pestanas_usuarios)
+
+        self.etiqueta_recordatorios = QLabel(
+            "Hay recordatorios sin comunicar a Google. Se reintenta solo."
+        )
+        self.statusBar().addWidget(self.etiqueta_recordatorios)
+        self._avisar_recordatorios(False)
 
         self._crear_menu()
         self.setWindowTitle("DocVet")
@@ -63,11 +73,16 @@ class VentanaPrincipal(QMainWindow):
         self.accion_usuarios.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_usuarios())
         )
+        self.accion_recordatorios = QAction("Recordatorios", self)
+        self.accion_recordatorios.triggered.connect(
+            lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_recordatorios())
+        )
         self.accion_mi_cuenta = QAction("Mi cuenta", self)
         self.accion_mi_cuenta.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_mi_cuenta())
         )
         menu.addAction(self.accion_usuarios)
+        menu.addAction(self.accion_recordatorios)
         menu.addAction(self.accion_mi_cuenta)
 
     def _en_sesion_actual(self, accion: Callable[[SesionUsuario], object]) -> None:
@@ -152,7 +167,8 @@ class VentanaPrincipal(QMainWindow):
         actual = self.sesion_actual()
         if actual is not None:
             self.setWindowTitle(f"DocVet — {actual.actor.nombre}")
-            self.accion_usuarios.setVisible(bool(actual.actor.es_propietario))
+            for accion in (self.accion_usuarios, self.accion_recordatorios):
+                accion.setVisible(bool(actual.actor.es_propietario))
 
     def _verificar_sesion_actual(self) -> None:
         sesion = self.sesion_actual()
@@ -163,6 +179,31 @@ class VentanaPrincipal(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
             self._verificar_sesion_actual()
+
+    # --- Recordatorios ---
+
+    def conectar(self, sincronizador: Sincronizador) -> None:
+        """Lo que se guarde en cualquier sesión se comunica a Google."""
+        self._sincronizador = sincronizador
+        self.contexto.sincronizar = sincronizador.pedir
+        sincronizador.terminado.connect(self._al_comunicar)
+
+    def _al_comunicar(self, resumen: Resumen) -> None:
+        for sesion in self.sesiones():
+            sesion.comunicado.emit()
+            if resumen.cambios:
+                sesion.recordatorios_actualizados.emit()
+        hecho = self.contexto.intentar(
+            self,
+            lambda session: hay_que_avisar(session, date.today(), datetime.now(UTC)),
+            mostrar=lambda _mensaje: None,
+        )
+        if hecho is not None:
+            self._avisar_recordatorios(hecho.valor)
+
+    def _avisar_recordatorios(self, avisar: bool) -> None:
+        self.etiqueta_recordatorios.setVisible(avisar)
+        self.statusBar().setVisible(avisar)  # vacía, ocuparía un renglón
 
     # --- Salir ---
 
@@ -185,6 +226,9 @@ class VentanaPrincipal(QMainWindow):
         self._saliendo = True
         for sesion in self.sesiones():
             sesion.cerrar_forzado()
+        self.hide()  # que no quede a la vista, congelada, mientras espera
+        if self._sincronizador is not None:
+            self._sincronizador.cerrar(5)
         QApplication.quit()
 
 

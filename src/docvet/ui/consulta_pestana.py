@@ -33,6 +33,7 @@ from docvet.services.clientes import obtener_cliente
 from docvet.services.clinica import editar_consulta, obtener_consulta, registrar_consulta
 from docvet.services.esquemas import DatosConsulta
 from docvet.services.pacientes import obtener_paciente
+from docvet.services.recordatorios import TipoRegistro, recordatorios_activos
 from docvet.services.usuarios import listar_veterinarios
 from docvet.ui.formularios import construir, etiqueta_mensaje, etiqueta_valor
 from docvet.ui.presentacion import formatear_decimal, formatear_fecha, nombre_cliente
@@ -46,6 +47,7 @@ from docvet.ui.widgets.fecha import (
     leer_fecha,
     sin_rueda,
 )
+from docvet.ui.widgets.recordatorio import CasillaRecordatorio
 
 if TYPE_CHECKING:
     from docvet.ui.sesion_usuario import SesionUsuario
@@ -98,6 +100,7 @@ class _Leido:
     consulta: Consulta | None
     # El de la consulta, que puede no estar más en la lista.
     veterinario: tuple[int, str] | None
+    recordatorios: bool  # si están configurados
 
 
 class ConsultaPestana(QWidget):
@@ -124,6 +127,7 @@ class ConsultaPestana(QWidget):
         sin_rueda(self.combo_veterinario)
         self.campos: dict[str, QWidget] = {}
         self.examen = ExamenSistemas()
+        self.recordatorio = CasillaRecordatorio()  # el de la fecha de control
         self.subpestanas = QTabWidget()
         self.mensaje = etiqueta_mensaje()
         self.boton_guardar = QPushButton("Guardar consulta")
@@ -179,6 +183,8 @@ class ConsultaPestana(QWidget):
                 fila.addWidget(widget)
                 fila.addStretch()
                 disposicion.addLayout(fila)
+                self.recordatorio.seguir(widget)
+                disposicion.addWidget(self.recordatorio)
             else:
                 disposicion.addWidget(QLabel(f"{etiqueta}:"))
                 disposicion.addWidget(widget, 1)
@@ -197,6 +203,7 @@ class ConsultaPestana(QWidget):
         self.campo_fecha.dateChanged.connect(lambda _: self._cambio())
         self.combo_veterinario.currentIndexChanged.connect(lambda _: self._cambio())
         self.examen.cambio.connect(self._cambio)
+        self.recordatorio.cambio.connect(self._cambio)
         for widget in self.campos.values():
             if isinstance(widget, QPlainTextEdit | QLineEdit):
                 widget.textChanged.connect(lambda *_: self._cambio())
@@ -241,6 +248,7 @@ class ConsultaPestana(QWidget):
             veterinarios=[(v.id, v.nombre) for v in listar_veterinarios(session, actor)],
             consulta=consulta,
             veterinario=veterinario,
+            recordatorios=recordatorios_activos(session, actor),
         )
 
     def _mostrar(self, leido: _Leido) -> None:
@@ -269,6 +277,8 @@ class ConsultaPestana(QWidget):
             self._elegir_veterinario(*leido.veterinario)
         for campo, widget in self.campos.items():
             _fijar(widget, None if consulta is None else getattr(consulta, campo))
+        self.recordatorio.fijar(consulta is None or consulta.enviar_recordatorio)
+        self.recordatorio.mostrar(leido.cliente.correo, leido.recordatorios)
         self.examen.fijar([] if consulta is None else consulta.sistemas)
 
     def _actualizar_tope(self) -> None:
@@ -310,6 +320,7 @@ class ConsultaPestana(QWidget):
                 else:
                     valores[campo] = texto
         valores["sistemas"] = self.examen.valores()
+        valores["enviar_recordatorio"] = self.recordatorio.valor()
         return valores
 
     def tiene_cambios(self) -> bool:
@@ -343,6 +354,8 @@ class ConsultaPestana(QWidget):
             return
         self._al_abrir = self.valores()  # ya no hay cambios: se cierra sin preguntar
         sesion = self.sesion
+        if consulta_id is None:
+            sesion.preguntar_avisos_anteriores((TipoRegistro.CONSULTA, hecho.valor.id))
         sesion.datos_modificados.emit()
         if sesion.cerrada:
             return

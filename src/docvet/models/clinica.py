@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, Numeric, String, Text
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Numeric, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from docvet.db.base import Base
@@ -122,6 +122,8 @@ class Consulta(TimestampMixin, AuditoriaMixin, AnuladoMixin, Base):
     pronostico: Mapped[str | None] = mapped_column(Text)
     indicaciones_propietario: Mapped[str | None] = mapped_column(Text)
     fecha_control: Mapped[date | None]
+    # En la base es falso: lo cargado antes de esta función no genera avisos.
+    enviar_recordatorio: Mapped[bool] = mapped_column(default=True, server_default=false())
 
     paciente: Mapped[Paciente] = relationship()
     veterinario: Mapped[Usuario] = relationship(foreign_keys=[veterinario_id])

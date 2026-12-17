@@ -47,3 +47,7 @@ class EstudioModificado(DocVetError):
 
 class AdjuntoCorrupto(DocVetError):
     """El contenido guardado de un adjunto no coincide con su hash."""
+
+
+class ErrorDeCorreo(DocVetError):
+    """No se pudo hablar con el script de Gmail que envía los recordatorios."""

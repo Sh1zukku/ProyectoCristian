@@ -8,8 +8,11 @@ from pytestqt.qtbot import QtBot
 
 from docvet.auth.permisos import Permiso
 from docvet.models.paciente import Paciente
+from docvet.models.recordatorios import EstadoRecordatorio, Recordatorio
 from docvet.models.sanidad import Vacuna
 from docvet.models.usuario import Usuario
+from docvet.services.clientes import editar_cliente
+from docvet.services.config_recordatorios import guardar_config
 from docvet.services.esquemas import DatosVacuna
 from docvet.services.pacientes import dar_de_baja_paciente
 from docvet.services.sanidad import registrar_vacuna
@@ -18,9 +21,12 @@ from docvet.ui.contexto import ContextoApp
 from docvet.ui.presentacion import formatear_fecha
 from docvet.ui.sanidad import SeccionSanidad, TablaSanitaria
 from docvet.ui.sanidad_tipos import ANTIRRABICAS, DESPARASITACIONES, VACUNAS
-from docvet.ui.widgets.tabla import elegir_id
-from tests.ui.conftest import VentanaDePrueba
+from docvet.ui.sincronizador import Sincronizador
+from docvet.ui.widgets.tabla import elegir_id, id_elegido
+from tests.google_en_memoria import GoogleEnMemoria
+from tests.ui.conftest import DATOS_CLIENTE, VentanaDePrueba
 from tests.ui.soporte import AvisosFalsos, base_caida
+from tests.ui.test_sincronizador import CONFIG
 
 DATOS = DatosVacuna(
     nombre_comercial="Quíntuple",
@@ -55,17 +61,26 @@ def test_la_seccion_muestra_las_tres_tablas(
     assert ficha.secciones.widget(0) is seccion and ficha.secciones.tabText(0) == "Sanidad"
     assert list(seccion.tablas) == ["Vacunas", "Antirrábica", "Desparasitaciones"]
     vacunas = seccion.tablas["Vacunas"]
-    assert textos(vacunas) == ["12/12/2026", "Quíntuple", "", "", "12/12/2027", ""]
-    encabezados = [vacunas.tabla.horizontalHeaderItem(c).text() for c in range(6)]
+    assert textos(vacunas) == [
+        "12/12/2026",
+        "Quíntuple",
+        "",
+        "",
+        "12/12/2027",
+        "Sin configurar",
+        "",
+    ]
+    encabezados = [vacunas.tabla.horizontalHeaderItem(c).text() for c in range(7)]
     assert encabezados == [
         "Fecha",
         "Nombre comercial",
         "Laboratorio",
         "Lote",
         "Próxima dosis",
+        "Recordatorio",
         "Anulación",
     ]
-    assert vacunas.tabla.isColumnHidden(5)
+    assert vacunas.tabla.isColumnHidden(6)
     assert seccion.tablas["Antirrábica"].tabla.rowCount() == 0
     assert seccion.tablas["Desparasitaciones"].tabla.rowCount() == 0
 
@@ -116,8 +131,8 @@ def test_anular_pide_motivo_y_mostrar_anulados_la_tacha(
     assert vacunas.tabla.rowCount() == 0
 
     seccion.casilla_anulados.setChecked(True)
-    assert not vacunas.tabla.isColumnHidden(5)
-    assert textos(vacunas)[5] == f"Anulado el {formatear_fecha(date.today())}: Lote equivocado"
+    assert not vacunas.tabla.isColumnHidden(6)
+    assert textos(vacunas)[6] == f"Anulado el {formatear_fecha(date.today())}: Lote equivocado"
     assert vacunas.tabla.item(0, 0).font().strikeOut()
     elegir_id(vacunas.tabla, vacuna.id)
     assert not vacunas.boton_editar.isEnabled() and not vacunas.boton_anular.isEnabled()
@@ -239,3 +254,59 @@ def test_base_caida_va_al_estado(
     seccion.recargar()
     assert seccion.estado.text().startswith("No se pudo actualizar: ")
     assert seccion.tablas["Vacunas"].tabla.rowCount() == 1 and avisos.errores == []
+
+
+# --- Recordatorios ---
+
+
+@pytest.fixture
+def recordatorios(
+    contexto: ContextoApp, ventana: VentanaDePrueba, propietario: Usuario, paciente: Paciente
+) -> Sincronizador:
+    """Los recordatorios configurados, con un Google en memoria."""
+    with contexto.transaccion() as s:
+        guardar_config(s, propietario, CONFIG)
+        datos = DATOS_CLIENTE.model_copy(update={"correo": "laura@ejemplo.com"})
+        editar_cliente(s, propietario, paciente.cliente_id, datos)
+    sincronizador = Sincronizador(contexto, GoogleEnMemoria().crear)
+    ventana.conectar(sincronizador)
+    return sincronizador
+
+
+def test_columna_recordatorio(
+    qtbot: QtBot,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    vacuna: Vacuna,
+    recordatorios: Sincronizador,
+):
+    vacunas = abrir(ventana, propietario, paciente).tablas["Vacunas"]
+    elegir_id(vacunas.tabla, vacuna.id)
+    assert textos(vacunas)[5] == "Pendiente"
+    recordatorios.pedir()
+    assert textos(vacunas)[5] == "Programado"
+    assert id_elegido(vacunas.tabla) == vacuna.id  # sigue elegida la misma fila
+
+
+def test_error_de_envio_se_lee_completo(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    paciente: Paciente,
+    vacuna: Vacuna,
+):
+    with contexto.transaccion() as s:
+        s.add(
+            Recordatorio(
+                vacuna_id=vacuna.id,
+                fecha=DATOS.fecha_proxima_dosis,
+                estado=EstadoRecordatorio.FALLIDO,
+                detalle="Se alcanzó el tope diario de Gmail",
+            )
+        )
+    tabla = abrir(ventana, propietario, paciente).tablas["Vacunas"]
+    texto = "No se envió: Se alcanzó el tope diario de Gmail"
+    assert textos(tabla)[5] == texto
+    assert texto in tabla.tabla.item(0, 5).toolTip()

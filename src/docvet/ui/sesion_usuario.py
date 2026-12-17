@@ -6,15 +6,18 @@ sesión queda registrado a nombre de su usuario.
 """
 
 from collections.abc import Callable
+from datetime import date
 from html import escape
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
 from sqlalchemy.orm import Session
 
 from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
+from docvet.services.recordatorios import Origen, avisos_anteriores, cancelar_avisos
+from docvet.ui.avisos_anteriores_dialogo import AvisosAnterioresDialogo
 from docvet.ui.buscador import Buscador
 from docvet.ui.consulta_pestana import ConsultaPestana
 from docvet.ui.contexto import ContextoApp, Hecho
@@ -22,6 +25,7 @@ from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
+from docvet.ui.recordatorios import RecordatoriosPestana
 from docvet.ui.usuarios import UsuariosPestana
 
 _ANCHOS_INICIALES = [340, 860]  # buscador y fichas
@@ -34,6 +38,11 @@ class SesionUsuario(QWidget):
     actor_actualizado = Signal()
     # Se guardó algo desde esta sesión: las fichas y el buscador se recargan.
     datos_modificados = Signal()
+    # Google contestó algo nuevo: las secciones muestran el estado de los recordatorios.
+    # No es un cambio de datos: no vuelve a comunicarse.
+    recordatorios_actualizados = Signal()
+    # Terminó una comunicación con Google, haya traído algo nuevo o no.
+    comunicado = Signal()
     # La sesión se cerró: la ventana principal saca su pestaña.
     terminada = Signal()
 
@@ -68,6 +77,7 @@ class SesionUsuario(QWidget):
         disposicion.addWidget(self.barra)
         disposicion.addWidget(divisor, 1)
 
+        self.datos_modificados.connect(lambda: self.contexto.sincronizar())
         self._mostrar_actor()
         self._verificando = False
 
@@ -82,6 +92,9 @@ class SesionUsuario(QWidget):
 
     def abrir_usuarios(self) -> None:
         self.abrir_pestana("usuarios", "Usuarios", lambda: UsuariosPestana(self))
+
+    def abrir_recordatorios(self) -> None:
+        self.abrir_pestana("recordatorios", "Recordatorios", lambda: RecordatoriosPestana(self))
 
     def abrir_mi_cuenta(self) -> None:
         MiCuentaDialogo(self).exec()
@@ -197,6 +210,21 @@ class SesionUsuario(QWidget):
             aceptar="Recargar",
             rechazar="Seguir editando",
         )
+
+    def preguntar_avisos_anteriores(self, nuevo: Origen, parent: QWidget | None = None) -> None:
+        """Después de un alta: ofrece cancelar los otros avisos del mismo tipo.
+
+        El registro ya está guardado: cerrar el cuadro, o un error acá, no lo deshace.
+        """
+        actor = self.actor
+        hecho = self.intentar(lambda s: avisos_anteriores(s, actor, nuevo, date.today()))
+        if hecho is None or not hecho.valor:
+            return
+        dialogo = AvisosAnterioresDialogo(self, hecho.valor, parent)
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            elegidos = dialogo.elegidos()
+            self.intentar(lambda s: cancelar_avisos(s, actor, elegidos))
+        dialogo.deleteLater()
 
     def verificar_usuario(self, *, silencioso: bool = False) -> bool:
         """Relee el usuario. Si lo dieron de baja, avisa y cierra la sesión.

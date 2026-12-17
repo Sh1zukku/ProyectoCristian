@@ -293,3 +293,18 @@ def test_cualquier_usuario_activo_puede_leer_vacunas(
 ) -> None:
     assert listar_vacunas(db_session, empleado, paciente.id) == [vacuna]
     assert obtener_vacuna(db_session, empleado, vacuna.id) is vacuna
+
+
+# --- Recordatorio ---
+
+
+def test_la_vacuna_se_recuerda_por_defecto_y_se_puede_desmarcar_al_editar(
+    db_session: Session, propietario: Usuario, vacuna: Vacuna
+) -> None:
+    assert vacuna.enviar_recordatorio is True
+
+    sin_aviso = NOBIVAC.model_copy(update={"enviar_recordatorio": False})
+    editar_vacuna(db_session, propietario, vacuna.id, sin_aviso)
+    db_session.refresh(vacuna)
+
+    assert vacuna.enviar_recordatorio is False

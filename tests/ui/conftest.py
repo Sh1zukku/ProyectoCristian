@@ -36,7 +36,7 @@ from docvet.services.pacientes import crear_paciente, marcar_fallecido
 from docvet.services.usuarios import crear_usuario
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.ventana_principal import VentanaPrincipal
-from tests.ui.soporte import ArchivosFalsos, AvisosFalsos
+from tests.ui.soporte import ArchivosFalsos, AvisosFalsos, EjecutorInmediato
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
@@ -70,6 +70,7 @@ def contexto(engine: Engine) -> Iterator[ContextoApp]:
             fabrica=fabrica,
             avisos=AvisosFalsos(),
             archivos=ArchivosFalsos(),
+            ejecutor=EjecutorInmediato(),
         )
         try:
             yield contexto

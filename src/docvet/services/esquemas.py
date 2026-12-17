@@ -172,6 +172,7 @@ class DatosVacuna(BaseModel):
     numero_lote: Texto120 = None
     fecha_aplicacion: date
     fecha_proxima_dosis: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -189,6 +190,7 @@ class DatosAntirrabica(BaseModel):
     fecha_administracion: date
     dosis: Dosis
     fecha_proximo_refuerzo: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -207,6 +209,7 @@ class DatosDesparasitacion(BaseModel):
     fecha_administracion: date
     dosis: Dosis
     fecha_proximo_tratamiento: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -282,6 +285,7 @@ class DatosConsulta(BaseModel):
     pronostico: TextoLargo = None
     indicaciones_propietario: TextoLargo = None
     fecha_control: date | None = None
+    enviar_recordatorio: bool = True
 
     sistemas: dict[SistemaCorporal, DatosSistema] = Field(default_factory=dict)
 
@@ -314,3 +318,20 @@ class DatosEstudio(BaseModel):
         if self.fecha > date.today():
             raise ValueError("La fecha del estudio no puede ser posterior a hoy.")
         return self
+
+
+class DatosRecordatorios(BaseModel):
+    """Configuración de los recordatorios por correo (reemplaza todos los datos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    activo: bool
+    url: TextoOpcional = None
+    nombre_veterinaria: Texto120Obligatorio
+    telefono: Texto120 = None
+    # A las 20 el script da por fallidos los del día.
+    hora_envio: Annotated[int, Field(ge=0, le=19)] = 7
+
+
+# Valida un correo suelto (el de la prueba de los recordatorios).
+validar_correo = TypeAdapter(Correo).validate_python

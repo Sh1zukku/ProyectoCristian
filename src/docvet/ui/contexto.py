@@ -16,6 +16,7 @@ from docvet.config import Settings
 from docvet.ui.archivos import Archivos, Temporales
 from docvet.ui.avisos import Avisos
 from docvet.ui.errores import mensaje_de_error
+from docvet.ui.segundo_plano import Ejecutor
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,10 @@ class ContextoApp:
     fabrica: Callable[[], Session]
     avisos: Avisos
     archivos: Archivos
+    ejecutor: Ejecutor
     temporales: Temporales = field(default_factory=Temporales)
+    # Pide comunicar los recordatorios a Google, en segundo plano. Lo conecta la ventana.
+    sincronizar: Callable[[], None] = lambda: None
 
     @contextmanager
     def transaccion(self) -> Iterator[Session]:
