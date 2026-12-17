@@ -1,6 +1,7 @@
 """Sección Historia clínica: las consultas del animal y el detalle de la elegida."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -10,9 +11,10 @@ from sqlalchemy.orm import Session
 from docvet.auth.permisos import Permiso
 from docvet.models.clinica import Consulta, EstadoSistema
 from docvet.services.clinica import anular_consulta, listar_consultas
+from docvet.services.recordatorios import Origen, TipoRegistro, textos_de_estado
 from docvet.ui.consulta_pestana import ETIQUETAS_CONSULTA, GRUPOS_CONSULTA
 from docvet.ui.presentacion import formatear_decimal, formatear_fecha, resumir, texto_anulacion
-from docvet.ui.seccion_detalle import SeccionConDetalle
+from docvet.ui.seccion_detalle import DatosLista, SeccionConDetalle
 from docvet.ui.widgets.detalle import Fila
 
 if TYPE_CHECKING:
@@ -25,8 +27,16 @@ _ESTADOS = {
 }
 
 
-def filas_consulta(consulta: Consulta) -> list[Fila]:
-    """Los datos cargados, en el orden de la pestaña de consulta. Lee ``veterinario``."""
+@dataclass(frozen=True)
+class DatosClinica(DatosLista[Consulta]):
+    recordatorios: dict[Origen, str]  # cómo está el de cada consulta
+
+
+def filas_consulta(consulta: Consulta, recordatorio: str = "") -> list[Fila]:
+    """Los datos cargados, en el orden de la pestaña de consulta. Lee ``veterinario``.
+
+    ``recordatorio`` es el estado del de la fecha de control; vacío si no hay fecha.
+    """
     filas: list[Fila] = []
     if consulta.anulado:
         filas.append(("Anulación", texto_anulacion(consulta)))
@@ -40,6 +50,8 @@ def filas_consulta(consulta: Consulta) -> list[Fila]:
         ]
         if grupo == "Examen":
             del_grupo += _filas_sistemas(consulta)
+        if grupo == "Plan" and recordatorio:
+            del_grupo.append(("Recordatorio", recordatorio))
         if del_grupo:
             filas += [(grupo, None), *del_grupo]
     return filas
@@ -86,6 +98,11 @@ class SeccionClinica(SeccionConDetalle[Consulta]):
         self.boton_nueva = self.boton_nuevo
         self.recargar()
 
+    def leer(self, session: Session) -> DatosClinica:
+        datos = super().leer(session)
+        textos = textos_de_estado(session, self.sesion.actor, self.paciente_id, date.today())
+        return DatosClinica(datos.paciente, datos.registros, textos)
+
     def listar(self, session: Session, *, incluir_anulados: bool) -> list[Consulta]:
         consultas = listar_consultas(
             session, self.sesion.actor, self.paciente_id, incluir_anulados=incluir_anulados
@@ -102,7 +119,10 @@ class SeccionClinica(SeccionConDetalle[Consulta]):
         )
 
     def filas_detalle(self, registro: Consulta) -> list[Fila]:
-        return filas_consulta(registro)
+        datos = self.datos
+        assert isinstance(datos, DatosClinica)
+        recordatorio = datos.recordatorios.get((TipoRegistro.CONSULTA, registro.id), "")
+        return filas_consulta(registro, recordatorio)
 
     def descripcion(self, registro: Consulta) -> str:
         return f"la consulta del {formatear_fecha(registro.fecha_consulta)}"

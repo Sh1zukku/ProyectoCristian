@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from docvet.auth.permisos import Permiso
 from docvet.models.paciente import Paciente
 from docvet.services.pacientes import obtener_paciente
+from docvet.services.recordatorios import Origen, textos_de_estado
 from docvet.ui.presentacion import formatear_fecha, texto_anulacion
 from docvet.ui.sanidad_dialogo import SanidadDialogo
 from docvet.ui.sanidad_tipos import TIPOS_SANITARIOS, TipoSanitario
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 class DatosSanidad:
     paciente: Paciente
     registros: dict[str, list[Any]]  # por título del tipo
+    recordatorios: dict[Origen, str]  # cómo está el de cada registro
 
 
 class TablaSanitaria(QGroupBox):
@@ -40,7 +42,7 @@ class TablaSanitaria(QGroupBox):
         super().__init__(tipo.titulo)
         self.tipo = tipo
         self.registros: dict[int, Any] = {}
-        self.tabla = crear_tabla([*tipo.etiquetas.values(), "Anulación"])
+        self.tabla = crear_tabla([*tipo.etiquetas.values(), "Recordatorio", "Anulación"])
         self.boton_agregar = QPushButton("+ Agregar")
         self.boton_editar = QPushButton("Editar")
         self.boton_anular = QPushButton("Anular")
@@ -54,12 +56,18 @@ class TablaSanitaria(QGroupBox):
         disposicion.addWidget(self.tabla, 1)
         disposicion.addLayout(acciones)
 
-    def llenar(self, registros: list[Any], *, con_anulados: bool) -> None:
+    def llenar(
+        self, registros: list[Any], recordatorios: dict[Origen, str], *, con_anulados: bool
+    ) -> None:
         self.registros = {registro.id: registro for registro in registros}
         filas = []
         for registro in registros:
             textos = [_texto(getattr(registro, campo.nombre)) for campo in self.tipo.campos]
-            filas.append((registro.id, [*textos, texto_anulacion(registro)], registro.anulado))
+            textos += [
+                recordatorios.get((self.tipo.registro, registro.id), ""),
+                texto_anulacion(registro),
+            ]
+            filas.append((registro.id, textos, registro.anulado))
         llenar_tabla(self.tabla, filas)
         self.tabla.setColumnHidden(self.tabla.columnCount() - 1, not con_anulados)
 
@@ -115,11 +123,16 @@ class SeccionSanidad(SeccionAnimal[DatosSanidad]):
                 )
                 for tipo in TIPOS_SANITARIOS
             },
+            recordatorios=textos_de_estado(session, actor, self.paciente_id, date.today()),
         )
 
     def mostrar(self, datos: DatosSanidad) -> None:
         for titulo, tabla in self.tablas.items():
-            tabla.llenar(datos.registros[titulo], con_anulados=self.casilla_anulados.isChecked())
+            tabla.llenar(
+                datos.registros[titulo],
+                datos.recordatorios,
+                con_anulados=self.casilla_anulados.isChecked(),
+            )
             self._actualizar_botones(tabla)
 
     def _actualizar_botones(self, tabla: TablaSanitaria) -> None:

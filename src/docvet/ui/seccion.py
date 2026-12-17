@@ -16,6 +16,7 @@ class SeccionAnimal[D](Ficha[D]):
         self.paciente_id = paciente_id
         # También la primera vez que se muestra: pudo haberse creado mucho antes.
         self._ya_se_mostro = True
+        sesion.recordatorios_actualizados.connect(self.recargar)
 
     def titulo(self) -> str:
         return ""  # su pestaña tiene un título fijo
