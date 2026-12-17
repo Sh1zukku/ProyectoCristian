@@ -171,6 +171,12 @@ def textos_de_estado(
     return textos
 
 
+def recordatorios_activos(session: Session, actor: Usuario) -> bool:
+    """Si están configurados. Para cualquier usuario activo, sin mostrar la configuración."""
+    exigir_lectura(actor_vigente(session, actor))
+    return _configurados(session)
+
+
 def avisos_anteriores(
     session: Session, actor: Usuario, nuevo: Origen, hoy: date
 ) -> list[AvisoAnterior]:

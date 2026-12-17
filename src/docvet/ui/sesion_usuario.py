@@ -6,15 +6,18 @@ sesión queda registrado a nombre de su usuario.
 """
 
 from collections.abc import Callable
+from datetime import date
 from html import escape
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QLabel, QSplitter, QTabWidget, QVBoxLayout, QWidget
 from sqlalchemy.orm import Session
 
 from docvet.errores import PermisoDenegado
 from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
+from docvet.services.recordatorios import Origen, avisos_anteriores, cancelar_avisos
+from docvet.ui.avisos_anteriores_dialogo import AvisosAnterioresDialogo
 from docvet.ui.buscador import Buscador
 from docvet.ui.consulta_pestana import ConsultaPestana
 from docvet.ui.contexto import ContextoApp, Hecho
@@ -201,6 +204,21 @@ class SesionUsuario(QWidget):
             aceptar="Recargar",
             rechazar="Seguir editando",
         )
+
+    def preguntar_avisos_anteriores(self, nuevo: Origen, parent: QWidget | None = None) -> None:
+        """Después de un alta: ofrece cancelar los otros avisos del mismo tipo.
+
+        El registro ya está guardado: cerrar el cuadro, o un error acá, no lo deshace.
+        """
+        actor = self.actor
+        hecho = self.intentar(lambda s: avisos_anteriores(s, actor, nuevo, date.today()))
+        if hecho is None or not hecho.valor:
+            return
+        dialogo = AvisosAnterioresDialogo(self, hecho.valor, parent)
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            elegidos = dialogo.elegidos()
+            self.intentar(lambda s: cancelar_avisos(s, actor, elegidos))
+        dialogo.deleteLater()
 
     def verificar_usuario(self, *, silencioso: bool = False) -> bool:
         """Relee el usuario. Si lo dieron de baja, avisa y cierra la sesión.

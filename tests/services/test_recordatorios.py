@@ -32,6 +32,7 @@ from docvet.services.recordatorios import (
     avisos_anteriores,
     avisos_deseados,
     cancelar_avisos,
+    recordatorios_activos,
     textos_de_estado,
 )
 from tests.services.conftest import DATOS_CLIENTE
@@ -469,3 +470,16 @@ def test_leer_el_estado_exige_un_usuario_activo(
         textos_de_estado(db_session, empleado, cargar.paciente.id, HOY)
     with pytest.raises(PermisoDenegado):
         avisos_anteriores(db_session, empleado, (TipoRegistro.VACUNA, vacuna.id), HOY)
+
+
+def test_recordatorios_activos_lo_ve_cualquier_usuario_activo(
+    db_session: Session, empleado: Usuario, config: ConfigRecordatorios
+) -> None:
+    assert recordatorios_activos(db_session, empleado) is True
+    config.activo = False
+    db_session.flush()
+    assert recordatorios_activos(db_session, empleado) is False
+    empleado.activo = False
+    db_session.flush()
+    with pytest.raises(PermisoDenegado):
+        recordatorios_activos(db_session, empleado)

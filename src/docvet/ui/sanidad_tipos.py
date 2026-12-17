@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from docvet.services import sanidad
 from docvet.services.esquemas import DatosAntirrabica, DatosDesparasitacion, DatosVacuna
+from docvet.services.recordatorios import TipoRegistro
 
 type ClaseCampo = Literal["texto", "fecha", "fecha_opcional", "tipo"]
 
@@ -23,6 +24,7 @@ class Campo:
 class TipoSanitario:
     titulo: str
     nombre: str  # para los mensajes: «la vacuna»
+    registro: TipoRegistro  # para sus recordatorios
     modelo: type[BaseModel]
     campos: tuple[Campo, ...]  # en el orden del formulario y de las columnas
     registrar: Callable[..., Any]
@@ -44,6 +46,7 @@ class TipoSanitario:
 VACUNAS = TipoSanitario(
     titulo="Vacunas",
     nombre="la vacuna",
+    registro=TipoRegistro.VACUNA,
     modelo=DatosVacuna,
     campos=(
         Campo("fecha_aplicacion", "Fecha", "fecha"),
@@ -62,6 +65,7 @@ VACUNAS = TipoSanitario(
 ANTIRRABICAS = TipoSanitario(
     titulo="Antirrábica",
     nombre="la antirrábica",
+    registro=TipoRegistro.ANTIRRABICA,
     modelo=DatosAntirrabica,
     campos=(
         Campo("fecha_administracion", "Fecha", "fecha"),
@@ -80,6 +84,7 @@ ANTIRRABICAS = TipoSanitario(
 DESPARASITACIONES = TipoSanitario(
     titulo="Desparasitaciones",
     nombre="la desparasitación",
+    registro=TipoRegistro.DESPARASITACION,
     modelo=DatosDesparasitacion,
     campos=(
         Campo("fecha_administracion", "Fecha", "fecha"),
