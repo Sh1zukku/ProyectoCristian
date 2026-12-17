@@ -3,7 +3,7 @@
 from datetime import date
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, Enum, ForeignKey, String
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, String, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from docvet.db.base import Base
@@ -32,6 +32,8 @@ def _check_proxima(proxima: str, aplicacion: str) -> CheckConstraint:
 class _RegistroSanitario(TimestampMixin, AuditoriaMixin, AnuladoMixin):
     id: Mapped[int] = mapped_column(primary_key=True)
     paciente_id: Mapped[int] = mapped_column(ForeignKey("paciente.id"), index=True)
+    # En la base es falso: lo cargado antes de esta función no genera avisos.
+    enviar_recordatorio: Mapped[bool] = mapped_column(default=True, server_default=false())
 
 
 class Vacuna(_RegistroSanitario, Base):

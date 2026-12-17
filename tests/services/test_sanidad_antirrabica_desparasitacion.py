@@ -188,3 +188,17 @@ def test_editar_anulado_lanza_operacion_no_permitida(
 
     with pytest.raises(OperacionNoPermitida):
         tipo.editar(db_session, propietario, registro.id, tipo.datos())
+
+
+@pytest.mark.parametrize("tipo", TIPOS)
+def test_se_recuerda_por_defecto_y_se_puede_desmarcar_al_editar(
+    db_session: Session, propietario: Usuario, paciente: Paciente, tipo: Tipo
+) -> None:
+    registro = tipo.registrar(db_session, propietario, paciente.id, tipo.datos())
+    assert registro.enviar_recordatorio is True
+
+    sin_aviso = tipo.datos().model_copy(update={"enviar_recordatorio": False})
+    tipo.editar(db_session, propietario, registro.id, sin_aviso)
+    db_session.refresh(registro)
+
+    assert registro.enviar_recordatorio is False

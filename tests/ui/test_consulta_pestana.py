@@ -62,7 +62,9 @@ def editar_por_otro(contexto: ContextoApp, actor: Usuario, consulta: Consulta) -
 
 def test_hay_etiqueta_para_cada_dato_del_servicio():
     sistemas = {f"sistemas.{s.value}" for s in SistemaCorporal}
-    assert set(ETIQUETAS_CONSULTA) == (set(DatosConsulta.model_fields) - {"sistemas"}) | sistemas
+    # La casilla del recordatorio va aparte: no es un campo más del formulario.
+    campos = set(DatosConsulta.model_fields) - {"sistemas", "enviar_recordatorio"}
+    assert set(ETIQUETAS_CONSULTA) == campos | sistemas
 
 
 def test_consulta_nueva_completa(

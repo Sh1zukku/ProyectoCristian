@@ -456,3 +456,20 @@ def test_editar_consulta_conserva_veterinario_desmarcado_si_no_cambia(
     )
 
     assert editada.veterinario_id == otro.id
+
+
+# --- Recordatorio ---
+
+
+def test_la_consulta_se_recuerda_por_defecto_y_se_puede_desmarcar_al_editar(
+    db_session: Session, propietario: Usuario, consulta: Consulta
+) -> None:
+    assert consulta.enviar_recordatorio is True
+
+    sin_aviso = _datos(propietario, enviar_recordatorio=False)
+    editar_consulta(
+        db_session, propietario, consulta.id, sin_aviso, version_esperada=consulta.version
+    )
+    db_session.refresh(consulta)
+
+    assert consulta.enviar_recordatorio is False

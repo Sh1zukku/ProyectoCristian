@@ -172,6 +172,7 @@ class DatosVacuna(BaseModel):
     numero_lote: Texto120 = None
     fecha_aplicacion: date
     fecha_proxima_dosis: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -189,6 +190,7 @@ class DatosAntirrabica(BaseModel):
     fecha_administracion: date
     dosis: Dosis
     fecha_proximo_refuerzo: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -207,6 +209,7 @@ class DatosDesparasitacion(BaseModel):
     fecha_administracion: date
     dosis: Dosis
     fecha_proximo_tratamiento: date | None = None
+    enviar_recordatorio: bool = True
 
     @model_validator(mode="after")
     def _validar_fechas(self) -> Self:
@@ -282,6 +285,7 @@ class DatosConsulta(BaseModel):
     pronostico: TextoLargo = None
     indicaciones_propietario: TextoLargo = None
     fecha_control: date | None = None
+    enviar_recordatorio: bool = True
 
     sistemas: dict[SistemaCorporal, DatosSistema] = Field(default_factory=dict)
 
