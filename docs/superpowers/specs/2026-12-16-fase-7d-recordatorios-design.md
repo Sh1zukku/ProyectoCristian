@@ -35,7 +35,9 @@ instalado en la cuenta de Gmail de la veterinaria, que corre en los servidores d
 
 ## Decisiones del usuario (2026-12-16)
 - El recordatorio es opcional y viene **marcado por defecto**.
-- Sale **el día de la visita**.
+- Sale **el día de la visita, entre las 7 y las 8**.
+- Al cargar un registro nuevo, DocVet **pregunta** si se cancelan los avisos anteriores del mismo
+  tipo, en los cuatro tipos de registro. Si hay una fecha nueva, genera su aviso.
 - Se usa un **Gmail común creado para esto**. No hay dominio propio, así que no es un
   «no-reply» ni se pide que no respondan: las respuestas llegan a ese Gmail.
 - El recordatorio se programa al cargar la fecha, y después se puede modificar o cancelar.
@@ -69,8 +71,7 @@ Un registro tiene recordatorio si se cumple todo esto:
 - la casilla está marcada y hay próxima fecha, de hoy en adelante;
 - el registro no está anulado;
 - el animal está activo y no falleció;
-- el cliente está activo y tiene correo;
-- ningún registro posterior lo reemplaza (ver abajo).
+- el cliente está activo y tiene correo.
 
 DocVet calcula esa lista con una consulta y la compara con lo último que confirmó Google. Los
 servicios de clientes y pacientes no cambian: corregir un correo, renombrar un animal, darlo
@@ -78,14 +79,17 @@ de baja, reactivarlo o marcar su fallecimiento se reflejan solos en la siguiente
 
 ### Cuando la dosis se aplica antes de la fecha
 Si el animal tiene un aviso para enero y la dosis se aplica en diciembre, el de enero sobra.
-**Propuesta, a confirmar por el usuario:**
-- **Antirrábica y desparasitación del mismo tipo:** una aplicación más nueva reemplaza sola a
-  la anterior. Si la nueva se anula, la anterior vuelve a valer.
-- **Vacunas y consultas:** no se puede saber si la nueva reemplaza a la anterior, porque hay
-  vacunas distintas y consultas por otros motivos. Después de guardar un registro nuevo, si el
-  animal tiene otros avisos pendientes del mismo tipo, DocVet los muestra y pregunta cuáles
-  cancelar. Ninguno viene elegido. Cancelar equivale a desmarcar la casilla del registro
-  anterior.
+DocVet no lo cancela solo: **pregunta siempre** (decisión del usuario).
+
+- Después de guardar un registro **nuevo**, si el animal tiene otros avisos vigentes del mismo
+  tipo, DocVet los muestra y pregunta cuáles cancelar. Ninguno viene elegido.
+- «Mismo tipo» es: vacuna con vacuna, antirrábica con antirrábica, desparasitación interna con
+  interna, externa con externa, y consulta con consulta.
+- Pregunta aunque el registro nuevo no tenga próxima fecha.
+- Si el registro nuevo tiene próxima fecha y la casilla marcada, genera su propio aviso para esa
+  fecha, se cancelen o no los anteriores.
+- Cancelar equivale a desmarcar la casilla del registro anterior. Se puede volver a marcar
+  editándolo. Anular el registro nuevo no recupera los avisos cancelados.
 
 ### Cuándo se comunica con Google
 - Al abrir la app, después de cada guardado y cada 15 minutos con la app abierta.
@@ -124,7 +128,7 @@ fecha, se programa de nuevo.
 - **Guarda en la hoja** la clave del aviso, la fecha, el correo, el nombre del cliente, el
   nombre del animal y el motivo. Nada más. Los valores se escriben siempre como texto, para
   que un nombre que empiece con «=» no se interprete como fórmula.
-- **Cada hora**, desde la hora elegida (9 por defecto) y hasta las 20, envía los avisos de ese
+- **Cada hora**, desde la hora elegida (7 por defecto, así salen entre las 7 y las 8) y hasta las 20, envía los avisos de ese
   día. Si algo falla de forma pasajera o se agota el cupo, reintenta a la hora siguiente. A las
   20, lo que no salió queda como fallido: no se envía al otro día, porque diría «hoy».
 - **Junta en un solo correo** los avisos del mismo día para la misma dirección.
@@ -172,7 +176,7 @@ Próxima dosis:  [✓] [12/03/2027 ▾]
 
 **En la ficha**, una columna «Recordatorio» en las tablas de Sanidad y una fila en el detalle de
 la consulta. Textos posibles: «Programado», «Pendiente», «Enviado», «No se envió: motivo», «Sin
-correo», «Reemplazado», «No» o vacío si no hay fecha. «Enviado» significa que Gmail aceptó el
+correo», «No» o vacío si no hay fecha. «Enviado» significa que Gmail aceptó el
 correo, no que el cliente lo haya leído: un rebote llega a la casilla de Gmail.
 
 **Menú «Recordatorios»**, solo para el propietario:
@@ -202,7 +206,7 @@ desactivar el script a mano, y pide confirmación.
 
 ## Tests
 - **Servicios y modelos,** con PostgreSQL real: cada regla de «qué debería estar programado»,
-  los reemplazos, las restricciones, los permisos y la migración.
+  la cancelación de avisos anteriores, las restricciones, los permisos y la migración.
 - **Comparación:** altas, cambios, cancelaciones, reintentos, respuesta perdida, dos PCs a la vez
   y cambio de cuenta. Se usa un Google falso en memoria.
 - **Cliente HTTP:** contra un servidor local, con redirección, clave rechazada, respuesta que no
