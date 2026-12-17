@@ -58,6 +58,6 @@ def exigir_permiso(usuario: "Usuario", permiso: Permiso) -> None:
         raise PermisoDenegado(f"No tenés el permiso '{permiso}' para esta operación.")
 
 
-def exigir_propietario(usuario: "Usuario") -> None:
+def exigir_propietario(usuario: "Usuario", para: str = "gestionar usuarios") -> None:
     if not (usuario.activo and usuario.es_propietario):
-        raise PermisoDenegado("Solo el propietario puede gestionar usuarios.")
+        raise PermisoDenegado(f"Solo el propietario puede {para}.")

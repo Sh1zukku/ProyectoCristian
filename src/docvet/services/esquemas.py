@@ -318,3 +318,16 @@ class DatosEstudio(BaseModel):
         if self.fecha > date.today():
             raise ValueError("La fecha del estudio no puede ser posterior a hoy.")
         return self
+
+
+class DatosRecordatorios(BaseModel):
+    """Configuración de los recordatorios por correo (reemplaza todos los datos)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    activo: bool
+    url: TextoOpcional = None
+    nombre_veterinaria: Texto120Obligatorio
+    telefono: Texto120 = None
+    # A las 20 el script da por fallidos los del día.
+    hora_envio: Annotated[int, Field(ge=0, le=19)] = 7
