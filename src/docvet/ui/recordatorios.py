@@ -252,13 +252,14 @@ class RecordatoriosPestana(QWidget):
 
     def _guardar(self) -> None:
         self._limpiar()
+        valores = self.valores()  # mientras se vacía la cuenta se puede seguir escribiendo
         datos = self._leer_formulario()
         config = self._leer_config() if datos is not None else None
         if datos is None or config is None:
             return
         deja_la_cuenta = datos.url != config.url or not datos.activo
         if not (config.activo and deja_la_cuenta):
-            self._guardar_datos(datos)
+            self._guardar_datos(datos, valores)
             return
         contexto = self.sesion.contexto
 
@@ -266,24 +267,24 @@ class RecordatoriosPestana(QWidget):
             if not isinstance(error, ErrorDeCorreo):
                 self.mensaje.setText(mensaje_de_error(error))
             elif contexto.avisos.confirmar(self, _NO_SE_PUDO_VACIAR):
-                self._guardar_datos(datos)
+                self._guardar_datos(datos, valores)
             else:
                 contexto.sincronizar()  # por si se vació y se perdió la respuesta
 
         self._en_segundo_plano(
             lambda: vaciar_cuenta(contexto.fabrica, self._crear_script, date.today()),
-            lambda _: self._guardar_datos(datos),
+            lambda _: self._guardar_datos(datos, valores),
             al_fallar,
         )
 
-    def _guardar_datos(self, datos: DatosRecordatorios) -> None:
+    def _guardar_datos(self, datos: DatosRecordatorios, valores: dict[str, object]) -> None:
         actor = self.sesion.actor
         hecho = self.sesion.intentar(
             lambda s: guardar_config(s, actor, datos), mostrar=self.mensaje.setText
         )
         if hecho is None:
             return
-        self._al_abrir = self.valores()
+        self._al_abrir = valores
         self._cambio()
         self.informe.setText("Se guardaron los cambios.")
         # Las fichas muestran el estado de los avisos, y lo pendiente sale enseguida.

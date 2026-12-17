@@ -423,3 +423,17 @@ def test_si_no_se_puede_leer_no_deja_guardar(sesion: SesionUsuario, cuentas: Cue
     sesion.contexto.fabrica = base_caida
     p = abrir(sesion, cuentas)
     assert p.mensaje.text() and not p.boton_guardar.isEnabled()
+
+
+def test_lo_escrito_mientras_se_vacia_la_cuenta_queda_sin_guardar(
+    contexto: ContextoApp, sesion: SesionUsuario, cuentas: Cuentas, programado: None
+):
+    ejecutor = contexto.ejecutor = EjecutorDiferido()
+    p = abrir(sesion, cuentas)
+    p.campo_url.setText(OTRA_URL)
+    p.boton_guardar.click()
+    p.campo_nombre.setText("Otro nombre")
+    ejecutor.correr_una()
+    config = leer_config(contexto)
+    assert (config.url, config.nombre_veterinaria) == (OTRA_URL, "San Roque")
+    assert p.tiene_cambios()
