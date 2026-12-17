@@ -331,3 +331,7 @@ class DatosRecordatorios(BaseModel):
     telefono: Texto120 = None
     # A las 20 el script da por fallidos los del día.
     hora_envio: Annotated[int, Field(ge=0, le=19)] = 7
+
+
+# Valida un correo suelto (el de la prueba de los recordatorios).
+validar_correo = TypeAdapter(Correo).validate_python

@@ -73,11 +73,16 @@ class VentanaPrincipal(QMainWindow):
         self.accion_usuarios.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_usuarios())
         )
+        self.accion_recordatorios = QAction("Recordatorios", self)
+        self.accion_recordatorios.triggered.connect(
+            lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_recordatorios())
+        )
         self.accion_mi_cuenta = QAction("Mi cuenta", self)
         self.accion_mi_cuenta.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_mi_cuenta())
         )
         menu.addAction(self.accion_usuarios)
+        menu.addAction(self.accion_recordatorios)
         menu.addAction(self.accion_mi_cuenta)
 
     def _en_sesion_actual(self, accion: Callable[[SesionUsuario], object]) -> None:
@@ -162,7 +167,8 @@ class VentanaPrincipal(QMainWindow):
         actual = self.sesion_actual()
         if actual is not None:
             self.setWindowTitle(f"DocVet — {actual.actor.nombre}")
-            self.accion_usuarios.setVisible(bool(actual.actor.es_propietario))
+            for accion in (self.accion_usuarios, self.accion_recordatorios):
+                accion.setVisible(bool(actual.actor.es_propietario))
 
     def _verificar_sesion_actual(self) -> None:
         sesion = self.sesion_actual()
@@ -183,8 +189,9 @@ class VentanaPrincipal(QMainWindow):
         sincronizador.terminado.connect(self._al_comunicar)
 
     def _al_comunicar(self, resumen: Resumen) -> None:
-        if resumen.cambios:
-            for sesion in self.sesiones():
+        for sesion in self.sesiones():
+            sesion.comunicado.emit()
+            if resumen.cambios:
                 sesion.recordatorios_actualizados.emit()
         hecho = self.contexto.intentar(
             self,

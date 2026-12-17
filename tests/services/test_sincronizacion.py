@@ -1,5 +1,6 @@
 """Comparar lo que debería estar programado con lo que tiene Google, y comunicarlo."""
 
+import threading
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 
@@ -7,6 +8,7 @@ import pytest
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
+from docvet.errores import ErrorDeCorreo
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente
 from docvet.models.recordatorios import ConfigRecordatorios, EstadoRecordatorio, Recordatorio
@@ -27,6 +29,7 @@ from docvet.services.sincronizacion import (
     contar_pendientes,
     hay_que_avisar,
     sincronizar,
+    vaciar_cuenta,
 )
 from tests.google_en_memoria import GoogleEnMemoria
 from tests.services.conftest import DATOS_CLIENTE, FIRULAIS
@@ -657,3 +660,47 @@ def test_sin_configurar_no_avisa(
     registrar_vacuna(db_session, propietario, paciente.id, VACUNA)
 
     assert hay_que_avisar(db_session, HOY, datetime.now(UTC)) is False
+
+
+# --- Vaciar la cuenta ---
+
+
+def test_vaciar_la_cuenta_la_deja_lista_para_reprogramar(
+    db_session: Session, vacuna: Vacuna, google: GoogleEnMemoria, comunicar
+) -> None:
+    comunicar()
+    conexion = db_session.connection()
+    db_session.commit()
+
+    vaciar_cuenta(lambda: Session(conexion, expire_on_commit=False), google.crear, HOY)
+    db_session.expire_all()
+
+    assert (google.avisos, google.vaciados) == ({}, 1)
+    assert _fila(db_session).estado is Estado.PENDIENTE
+    comunicar()
+    assert len(google.avisos) == 1
+
+
+def test_vaciar_espera_el_turno(engine: Engine, base_confirmada: None) -> None:
+    """Si DocVet justo se está comunicando, espera en vez de fallar."""
+    una, otra = GoogleEnMemoria(), GoogleEnMemoria()
+    errores: list[str] = []
+    hilos: list[threading.Thread] = []
+
+    def intentar_sin_esperar_y_esperando() -> None:
+        try:
+            vaciar_cuenta(lambda: Session(engine), otra.crear, HOY, espera=0)
+        except ErrorDeCorreo as error:
+            errores.append(str(error))
+        hilo = threading.Thread(
+            target=lambda: vaciar_cuenta(lambda: Session(engine), otra.crear, HOY, espera=10)
+        )
+        hilo.start()
+        hilos.append(hilo)
+
+    una.al_recibir = intentar_sin_esperar_y_esperando
+    sincronizar(lambda: Session(engine), una.crear, HOY)
+    hilos[0].join(10)
+
+    assert errores == ["Otra PC se está comunicando con Google. Probá de nuevo en un minuto."]
+    assert otra.vaciados == 1

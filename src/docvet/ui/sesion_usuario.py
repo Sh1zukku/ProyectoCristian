@@ -25,6 +25,7 @@ from docvet.ui.ficha_animal import FichaAnimal
 from docvet.ui.ficha_cliente import FichaCliente
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
+from docvet.ui.recordatorios import RecordatoriosPestana
 from docvet.ui.usuarios import UsuariosPestana
 
 _ANCHOS_INICIALES = [340, 860]  # buscador y fichas
@@ -40,6 +41,8 @@ class SesionUsuario(QWidget):
     # Google contestó algo nuevo: las secciones muestran el estado de los recordatorios.
     # No es un cambio de datos: no vuelve a comunicarse.
     recordatorios_actualizados = Signal()
+    # Terminó una comunicación con Google, haya traído algo nuevo o no.
+    comunicado = Signal()
     # La sesión se cerró: la ventana principal saca su pestaña.
     terminada = Signal()
 
@@ -89,6 +92,9 @@ class SesionUsuario(QWidget):
 
     def abrir_usuarios(self) -> None:
         self.abrir_pestana("usuarios", "Usuarios", lambda: UsuariosPestana(self))
+
+    def abrir_recordatorios(self) -> None:
+        self.abrir_pestana("recordatorios", "Recordatorios", lambda: RecordatoriosPestana(self))
 
     def abrir_mi_cuenta(self) -> None:
         MiCuentaDialogo(self).exec()

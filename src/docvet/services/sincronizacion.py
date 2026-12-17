@@ -11,6 +11,7 @@ confirmó Google (tabla ``recordatorio``) y manda solo las diferencias.
 - Un bloqueo en PostgreSQL evita que dos PCs comuniquen a la vez.
 """
 
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -25,6 +26,7 @@ from sqlalchemy.orm import Session
 from docvet.correo.cliente import DatosEnvio, Respuesta, Resultado, ScriptRemoto
 from docvet.errores import ErrorDeCorreo
 from docvet.models.recordatorios import ConfigRecordatorios, EstadoRecordatorio, Recordatorio
+from docvet.services.config_recordatorios import dejar_pendientes
 from docvet.services.recordatorios import (
     AvisoDeseado,
     Origen,
@@ -34,7 +36,9 @@ from docvet.services.recordatorios import (
 )
 
 _AVISOS_POR_PEDIDO = 100
+_PAUSA = 0.5  # segundos entre intentos de tomar el turno
 _SIN_CONSTANCIA = "No hay constancia del envío"
+_OTRA_PC = "Otra PC se está comunicando con Google. Probá de nuevo en un minuto."
 _DEMORA_PARA_AVISAR = timedelta(hours=1)
 
 # Identifica el turno entre todos los bloqueos de la base. El número no significa nada.
@@ -86,38 +90,35 @@ def sincronizar(
 ) -> Resumen:
     """Comunica las diferencias. Un error de conexión no se lanza: va en el resumen."""
     with _turno(fabrica) as tomado:
+        return _comunicar(fabrica, crear_script, hoy) if tomado else _OCUPADO
+
+
+def vaciar_cuenta(
+    fabrica: Callable[[], Session],
+    crear_script: Callable[[str, str], ScriptRemoto],
+    hoy: date,
+    *,
+    espera: float = 30,
+) -> None:
+    """Saca de la cuenta de Gmail actual lo que todavía no se envió, antes de dejarla.
+
+    Primero se comunica, para enterarse de lo que ya salió: si no, la cuenta nueva
+    lo repetiría. Lanza ``ErrorDeCorreo`` si no se pudo.
+    """
+    with _turno(fabrica, espera) as tomado:
         if not tomado:
-            return _OCUPADO
+            raise ErrorDeCorreo(_OTRA_PC)
+        resumen = _comunicar(fabrica, crear_script, hoy)
+        if resumen.error is not None:
+            raise ErrorDeCorreo(resumen.error)
         with _transaccion(fabrica) as session:
             cuenta = _cuenta(session)
             if cuenta is None:
-                return _NADA
-            tareas = _preparar(session, hoy)
-
-        script = crear_script(cuenta.url, cuenta.clave_secreta)
-        cambios, error = 0, None
-        # Sin diferencias se llama igual: lleva la configuración y prueba la conexión.
-        for grupo in list(batched(tareas, _AVISOS_POR_PEDIDO)) or [()]:
-            try:
-                respuesta = _llamar(script, cuenta.envio, grupo)
-            except ErrorDeCorreo as fallo:
-                error = str(fallo)
-                break
-            with _transaccion(fabrica) as session:
-                # Si en el medio cambió la cuenta, lo que contestó la anterior no vale.
-                if _cuenta(session, bloquear=True) != cuenta:
-                    break
-                cambios += _aplicar(session, grupo, respuesta, hoy)
-        else:
-            with _transaccion(fabrica) as session:
-                _anotar_comunicacion(session, respuesta.version)
-                pendientes = contar_pendientes(session, hoy)
-            return Resumen(True, False, cambios, pendientes, None)
-
-        with _transaccion(fabrica) as session:
-            if error is not None:
-                _leer_config(session).ultimo_error = error
-            return Resumen(False, False, cambios, contar_pendientes(session, hoy), error)
+                return
+            # Antes de llamar: si la respuesta se pierde, no se da por programado
+            # algo que la cuenta ya no tiene.
+            dejar_pendientes(session)
+        crear_script(cuenta.url, cuenta.clave_secreta).vaciar()
 
 
 def contar_pendientes(session: Session, hoy: date) -> int:
@@ -188,6 +189,44 @@ def _filas(session: Session, deseados: dict[Origen, AvisoDeseado]) -> dict[Orige
 
 
 # --- Comunicar ---
+
+
+def _comunicar(
+    fabrica: Callable[[], Session],
+    crear_script: Callable[[str, str], ScriptRemoto],
+    hoy: date,
+) -> Resumen:
+    """Con el turno ya tomado."""
+    with _transaccion(fabrica) as session:
+        cuenta = _cuenta(session)
+        if cuenta is None:
+            return _NADA
+        tareas = _preparar(session, hoy)
+
+    script = crear_script(cuenta.url, cuenta.clave_secreta)
+    cambios, error = 0, None
+    # Sin diferencias se llama igual: lleva la configuración y prueba la conexión.
+    for grupo in list(batched(tareas, _AVISOS_POR_PEDIDO)) or [()]:
+        try:
+            respuesta = _llamar(script, cuenta.envio, grupo)
+        except ErrorDeCorreo as fallo:
+            error = str(fallo)
+            break
+        with _transaccion(fabrica) as session:
+            # Si en el medio cambió la cuenta, lo que contestó la anterior no vale.
+            if _cuenta(session, bloquear=True) != cuenta:
+                break
+            cambios += _aplicar(session, grupo, respuesta, hoy)
+    else:
+        with _transaccion(fabrica) as session:
+            _anotar_comunicacion(session, respuesta.version)
+            pendientes = contar_pendientes(session, hoy)
+        return Resumen(True, False, cambios, pendientes, None)
+
+    with _transaccion(fabrica) as session:
+        if error is not None:
+            _leer_config(session).ultimo_error = error
+        return Resumen(False, False, cambios, contar_pendientes(session, hoy), error)
 
 
 def _preparar(session: Session, hoy: date) -> list[_Tarea]:
@@ -282,8 +321,10 @@ def _transaccion(fabrica: Callable[[], Session]) -> Iterator[Session]:
 
 
 @contextmanager
-def _turno(fabrica: Callable[[], Session]) -> Iterator[bool]:
+def _turno(fabrica: Callable[[], Session], espera: float = 0) -> Iterator[bool]:
     """Toma el turno entre todas las PCs, o devuelve False si otra lo tiene.
+
+    Con ``espera``, insiste esa cantidad de segundos antes de darse por vencido.
 
     El bloqueo es de la conexión, no de una transacción: por eso va en una propia,
     que queda sin transacción abierta mientras se espera a Google.
@@ -298,7 +339,11 @@ def _turno(fabrica: Callable[[], Session]) -> Iterator[bool]:
         return
     with origen.connect() as conexion:
         conexion = conexion.execution_options(isolation_level="AUTOCOMMIT")
-        tomado = bool(conexion.scalar(select(func.pg_try_advisory_lock(_BLOQUEO))))
+        limite = time.monotonic() + espera
+        while not (tomado := bool(conexion.scalar(select(func.pg_try_advisory_lock(_BLOQUEO))))):
+            if time.monotonic() >= limite:
+                break
+            time.sleep(_PAUSA)
         try:
             yield tomado
         finally:

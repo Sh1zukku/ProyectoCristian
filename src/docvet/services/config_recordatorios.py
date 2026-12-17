@@ -29,16 +29,10 @@ def guardar_config(
     Vaciar la cuenta anterior le toca a quien llama, antes de guardar.
     """
     actor = _exigir(session, actor)
-    url = validar_url(datos.url) if datos.url is not None else None
-    if datos.activo and url is None:
-        raise DatosInvalidos("Para activar los recordatorios, pegá la dirección del script.")
+    url = direccion_valida(datos)
     config = _leer(session, bloquear=True)
     if url != config.url or not datos.activo:
-        session.execute(
-            update(Recordatorio)
-            .where(Recordatorio.estado == EstadoRecordatorio.PROGRAMADO)
-            .values(estado=EstadoRecordatorio.PENDIENTE, huella=None)
-        )
+        dejar_pendientes(session)
     config.activo = datos.activo
     config.url = url
     config.nombre_veterinaria = datos.nombre_veterinaria
@@ -47,6 +41,24 @@ def guardar_config(
     config.updated_by = actor.id
     session.flush()
     return config
+
+
+def direccion_valida(datos: DatosRecordatorios) -> str | None:
+    """La dirección del script, o un error si está mal o si falta para activar."""
+    if datos.url is not None:
+        return validar_url(datos.url)
+    if datos.activo:
+        raise DatosInvalidos("Para activar los recordatorios, pegá la dirección del script.")
+    return None
+
+
+def dejar_pendientes(session: Session) -> None:
+    """Lo programado vuelve a quedar por programar: la cuenta de Gmail ya no lo tiene."""
+    session.execute(
+        update(Recordatorio)
+        .where(Recordatorio.estado == EstadoRecordatorio.PROGRAMADO)
+        .values(estado=EstadoRecordatorio.PENDIENTE, huella=None)
+    )
 
 
 def regenerar_clave_secreta(session: Session, actor: Usuario) -> ConfigRecordatorios:
