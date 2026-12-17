@@ -85,7 +85,8 @@ DocVet no lo cancela solo: **pregunta siempre** (decisión del usuario).
   tipo, DocVet los muestra y pregunta cuáles cancelar. Ninguno viene elegido.
 - «Mismo tipo» es: vacuna con vacuna, antirrábica con antirrábica, desparasitación interna con
   interna, externa con externa, y consulta con consulta.
-- Pregunta aunque el registro nuevo no tenga próxima fecha.
+- Pregunta aunque el registro nuevo no tenga próxima fecha, y aunque los recordatorios no estén
+  configurados: al activarlos saldrían todos.
 - Si el registro nuevo tiene próxima fecha y la casilla marcada, genera su propio aviso para esa
   fecha, se cancelen o no los anteriores.
 - Cancelar equivale a desmarcar la casilla del registro anterior. Se puede volver a marcar
@@ -136,6 +137,8 @@ fecha, se programa de nuevo.
 - **Marca el aviso antes de enviarlo.** Si se corta justo en el medio, queda como fallido y no
   se reenvía: se prefiere un aviso menos antes que uno repetido.
 - Usa un bloqueo para que un envío y un cambio desde DocVet no se crucen.
+- Al vaciar, conserva sin datos personales lo que ya salió. Así, desactivar y volver a
+  activar el mismo día no repite un aviso.
 - Al enviar, borra los datos personales de la fila. La clave y el resultado se conservan 60
   días para que DocVet los lea. Al cancelar, borra la fila.
 - Las fechas van como texto (`2027-03-12`) y se comparan en la hora de Argentina.
@@ -191,7 +194,8 @@ configurados, no molesta: solo el formulario lo aclara junto a la casilla.
 
 ## Cambiar de cuenta de Gmail
 Se instala el script en la cuenta nueva y se reemplaza la dirección en la pantalla. DocVet
-primero vacía los avisos de la cuenta anterior y después programa todo en la nueva. Si la
+primero se comunica con la cuenta anterior, para enterarse de lo que ya salió, después la vacía y
+programa todo en la nueva. Si la
 anterior no responde, no cambia en silencio: explica que podrían salir avisos repetidos y cómo
 desactivar el script a mano, y pide confirmación. Desactivar los recordatorios hace lo mismo:
 vacía los avisos de la cuenta, porque si no seguirían saliendo.
@@ -220,6 +224,9 @@ vacía los avisos de la cuenta, porque si no seguirían saliendo.
   instalar, enviar un correo de prueba, y programar, mover y cancelar un aviso.
 
 ## Riesgo a despejar primero
+**Despejado el 2026-12-16** con un script mínimo en la cuenta real: un POST sin sesión iniciada
+responde 200 con JSON, después de una redirección a `script.googleusercontent.com`.
+
 Que un programa externo pueda llamar al script sin iniciar sesión en Google («Cualquier
 usuario») está confirmado por la comunidad, no por la documentación oficial leída. Lo primero de
 la implementación es un script mínimo en una cuenta real para comprobarlo, junto con la

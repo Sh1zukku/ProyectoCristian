@@ -4,9 +4,11 @@ Usa los diálogos reales, completados sin ``exec()``.
 """
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 from pytestqt.qtbot import QtBot
 
@@ -16,15 +18,20 @@ from docvet.services.clientes import buscar_clientes
 from docvet.services.clinica import listar_consultas
 from docvet.services.estudios import listar_estudios
 from docvet.services.usuarios import asignar_permisos
+from docvet.ui import sesion_usuario
+from docvet.ui.avisos_anteriores_dialogo import AvisosAnterioresDialogo
 from docvet.ui.cliente_dialogo import ClienteDialogo
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.estudio_dialogo import EstudioDialogo
-from docvet.ui.paciente_dialogo import PacienteDialogo
+from docvet.ui.paciente_dialogo import FallecimientoDialogo, PacienteDialogo
+from docvet.ui.recordatorios import RecordatoriosPestana
 from docvet.ui.sanidad_dialogo import SanidadDialogo
-from docvet.ui.sanidad_tipos import TIPOS_SANITARIOS
+from docvet.ui.sanidad_tipos import TIPOS_SANITARIOS, VACUNAS
 from docvet.ui.sesion_usuario import SesionUsuario
+from docvet.ui.sincronizador import Sincronizador
 from docvet.ui.widgets.fecha import fijar_fecha
 from docvet.ui.widgets.tabla import elegir_id
+from tests.google_en_memoria import GoogleEnMemoria
 from tests.ui.conftest import VentanaDePrueba
 from tests.ui.soporte import ArchivosFalsos, AvisosFalsos
 
@@ -140,3 +147,76 @@ def test_recorrido_de_la_verificacion_manual(
         assert {r.created_by for r in registros} == {empleado.id}
         assert guardado.consulta_id is not None
     assert avisos.errores == [] and avisos.confirmaciones == []
+
+
+def cargar_vacuna(
+    sesion: SesionUsuario,
+    paciente_id: int,
+    nombre: str,
+    proxima: date,
+    vacuna_id: int | None = None,
+) -> int:
+    dialogo = SanidadDialogo(sesion, VACUNAS, paciente_id=paciente_id, registro_id=vacuna_id)
+    dialogo.campos["nombre_comercial"].setText(nombre)
+    fijar_fecha(dialogo.campos["fecha_aplicacion"], date.today())
+    dialogo.campos["fecha_proxima_dosis"].fijar(proxima)
+    guardar(dialogo)
+    assert dialogo.registro_id is not None
+    return dialogo.registro_id
+
+
+def test_recorrido_de_un_recordatorio(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    google = GoogleEnMemoria()
+    ventana.conectar(Sincronizador(contexto, google.crear))
+    sesion = ventana.abrir(propietario)
+
+    config = RecordatoriosPestana(sesion, google.crear)
+    qtbot.addWidget(config)
+    config.casilla_activo.setChecked(True)
+    config.campo_url.setText("https://script.google.com/macros/s/una/exec")
+    config.campo_nombre.setText("San Roque")
+    config.boton_guardar.click()
+    assert config.informe.text() == "Se guardaron los cambios."
+
+    alta = ClienteDialogo(sesion)
+    alta.campos["nombre"].setText("Ana")
+    alta.campos["apellido"].setText("Pérez")
+    alta.campos["correo"].setText("ana@ejemplo.com")
+    guardar(alta)
+    assert alta.cliente_id is not None
+    toby = cargar_animal(sesion, alta.cliente_id, "Toby", "Perro")
+
+    def programados() -> list[tuple[str, date]]:
+        return [(aviso.correo, aviso.fecha) for aviso in google.avisos.values()]
+
+    proxima = date.today() + timedelta(days=30)
+    quintuple = cargar_vacuna(sesion, toby, "Quíntuple", proxima)
+    assert programados() == [("ana@ejemplo.com", proxima)]
+
+    semana = timedelta(days=7)
+    cargar_vacuna(sesion, toby, "Quíntuple", proxima + semana, quintuple)
+    assert programados() == [("ana@ejemplo.com", proxima + semana)]
+
+    def cancelar_el_anterior(dialogo: AvisosAnterioresDialogo) -> int:
+        dialogo.lista.item(0).setCheckState(Qt.CheckState.Checked)
+        dialogo.boton_cancelar_avisos.click()
+        return dialogo.result()
+
+    monkeypatch.setattr(sesion_usuario.AvisosAnterioresDialogo, "exec", cancelar_el_anterior)
+    cargar_vacuna(sesion, toby, "Antirrábica", proxima + 2 * semana)
+    assert programados() == [("ana@ejemplo.com", proxima + 2 * semana)]
+
+    ficha = sesion.abrir_paciente(toby)
+    tabla = ficha.sanidad.tablas[VACUNAS.titulo].tabla
+    estados = {tabla.item(f, 1).text(): tabla.item(f, 5).text() for f in range(tabla.rowCount())}
+    assert estados == {"Antirrábica": "Programado", "Quíntuple": "No"}
+
+    guardar(FallecimientoDialogo(sesion, toby))
+    assert programados() == []
+    assert google.enviados == {}

@@ -68,9 +68,9 @@
 
 **Files:** ninguno del repositorio. El script mínimo y el programa de prueba van en la carpeta temporal de la sesión.
 
-- [ ] **Step 1: Escribir** un script mínimo con `/** @OnlyCurrentDoc */`, `doPost(e)` (devuelve como JSON el `eco` recibido y la cantidad de filas de la hoja), `instalar()` (crea un disparador de `everyHours(1)`) y `cadaHora()` (agrega una fila con la hora).
-- [ ] **Step 2: Escribir** las instrucciones para el usuario: crear el Gmail, crear la hoja, Extensiones → Apps Script, pegar, ejecutar `instalar`, autorizar, Implementar → Aplicación web, ejecutar como «Yo», acceso «Cualquier usuario» y pasar la dirección. Anotar los nombres exactos de los botones: se usan en `docs/recordatorios.md`.
-- [ ] **Step 3: Probar** con `urllib.request`: un POST de JSON devuelve el eco sin iniciar sesión y siguiendo la redirección. Expected: estado 200 y JSON. Anotar los dominios por los que pasa y qué devuelve una dirección `/dev`.
+- [x] **Step 1: Escribir** un script mínimo con `/** @OnlyCurrentDoc */`, `doPost(e)` (devuelve como JSON el `eco` recibido y la cantidad de filas de la hoja), `instalar()` (crea un disparador de `everyHours(1)`) y `cadaHora()` (agrega una fila con la hora).
+- [x] **Step 2: Escribir** las instrucciones para el usuario: crear el Gmail, crear la hoja, Extensiones → Apps Script, pegar, ejecutar `instalar`, autorizar, Implementar → Aplicación web, ejecutar como «Yo», acceso «Cualquier usuario» y pasar la dirección. Anotar los nombres exactos de los botones: se usan en `docs/recordatorios.md`.
+- [x] **Step 3: Probar** con `urllib.request`: un POST de JSON devuelve el eco sin iniciar sesión y siguiendo la redirección. Expected: estado 200 y JSON. Anotar los dominios por los que pasa y qué devuelve una dirección `/dev`.
 - [ ] **Step 4: Comprobar** a las dos horas que la hoja tenga filas de `cadaHora`, con la hoja cerrada.
 
 ---
@@ -89,7 +89,7 @@
 - `Recordatorio`: `id`, `clave: UUID` (única, `default=uuid4`), `vacuna_id | antirrabica_id | desparasitacion_id | consulta_id` (FK opcionales y únicas), `fecha: date`, `huella: str | None` (64), `estado`, `detalle: str | None`, `enviado_at: datetime | None`, y las fechas de `TimestampMixin`. CHECK `ck_recordatorio_un_solo_registro` con `num_nonnulls(...) = 1`.
 - `ConfigRecordatorios`: `id` (CHECK `id = 1`), `activo`, `url: str | None`, `clave_secreta`, `nombre_veterinaria`, `telefono: str | None`, `hora_envio` (7 por defecto, CHECK entre 0 y 19), `ultima_comunicacion: datetime | None`, `ultimo_error: str | None`, `version_script: int | None`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_exige_exactamente_un_registro(...)            # ninguno y dos → IntegrityError con ck_recordatorio_un_solo_registro
@@ -103,10 +103,10 @@ def test_se_puede_desmarcar_al_editar(...)             # editar_* con enviar_rec
 ```
 En `test_hay_un_campo_por_cada_dato_del_servicio`, el conjunto esperado pasa a ser `set(model_fields) - {"enviar_recordatorio"}`: no es una columna más del formulario.
 
-- [ ] **Step 2: Run** `uv run pytest tests/db tests/services tests/ui/test_sanidad_dialogo.py -q`. Expected: fallan solo los nuevos.
-- [ ] **Step 3: Implement** los modelos, los DTOs y la migración.
-- [ ] **Step 4: Run** lo mismo. Expected: PASS, incluidos los tests de migraciones.
-- [ ] **Step 5: Commit** `Fase 7d: modelos de recordatorios`
+- [x] **Step 2: Run** `uv run pytest tests/db tests/services tests/ui/test_sanidad_dialogo.py -q`. Expected: fallan solo los nuevos.
+- [x] **Step 3: Implement** los modelos, los DTOs y la migración.
+- [x] **Step 4: Run** lo mismo. Expected: PASS, incluidos los tests de migraciones.
+- [x] **Step 5: Commit** `Fase 7d: modelos de recordatorios`
 
 ---
 
@@ -142,7 +142,7 @@ def cancelar_avisos(session: Session, actor: Usuario, origenes: Sequence[Origen]
 - `avisos_anteriores` incluye los del mismo paciente y tipo (en desparasitación, también mismo `tipo`), no anulados, con la casilla marcada y fecha desde `hoy`. Los incluye aunque falte el correo, porque podría cargarse después. Excluye al nuevo.
 - `cancelar_avisos` exige `sanidad.editar` o `clinica.editar` según el origen, pone la casilla en `False`, actualiza `updated_by` y, en las consultas, suma 1 a `version`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 @pytest.mark.parametrize(...)   # los cinco motivos de Global Constraints
@@ -174,10 +174,10 @@ def test_textos_de_estado(...)
 | `programado` con la huella actual | `Programado` |
 | Otro caso | `Pendiente` |
 
-- [ ] **Step 2: Run** `uv run pytest tests/services/test_recordatorios.py -q`. Expected: FAIL, no existe el módulo.
-- [ ] **Step 3: Implement.** Una tabla interna describe cada tipo (modelo, columna de próxima fecha, permiso), como `_REGISTROS` en `registros_medicos.py`.
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: qué avisos corresponden`
+- [x] **Step 2: Run** `uv run pytest tests/services/test_recordatorios.py -q`. Expected: FAIL, no existe el módulo.
+- [x] **Step 3: Implement.** Una tabla interna describe cada tipo (modelo, columna de próxima fecha, permiso), como `_REGISTROS` en `registros_medicos.py`.
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: qué avisos corresponden`
 
 ---
 
@@ -201,7 +201,7 @@ Reglas que los tests fijan:
 - Orden al enviar: marcar `enviando`, `SpreadsheetApp.flush()`, `MailApp.sendEmail`, marcar `enviado`. Si `sendEmail` lanza un error, vuelve a `programado` y se reintenta a la hora siguiente. Un `enviando` encontrado al empezar pasa a `fallido`.
 - `doPost` y `cadaHora` toman `LockService.getScriptLock()`.
 
-- [ ] **Step 1: Write the failing tests.** `google_falso.js` carga el `.gs` con `node:vm` y simula `SpreadsheetApp`, `MailApp`, `LockService`, `PropertiesService`, `ContentService`, `ScriptApp` y `Utilities.formatDate`, con un reloj que el test fija.
+- [x] **Step 1: Write the failing tests.** `google_falso.js` carga el `.gs` con `node:vm` y simula `SpreadsheetApp`, `MailApp`, `LockService`, `PropertiesService`, `ContentService`, `ScriptApp` y `Utilities.formatDate`, con un reloj que el test fija.
 
 ```js
 test('rechaza un pedido sin la clave o con otra')          // error 'clave'; la hoja no cambia
@@ -246,10 +246,10 @@ Con varios animales: `Recordatorio: hoy sus mascotas tienen cuidados pendientes`
 
 `test_script.py` corre `node --test tests/script/` y falla si Node falla. Si no hay Node instalado, se saltea con un motivo visible.
 
-- [ ] **Step 2: Run** `uv run pytest tests/unit/test_script.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** `recordatorios.gs`.
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: script de Google para enviar los recordatorios`
+- [x] **Step 2: Run** `uv run pytest tests/unit/test_script.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** `recordatorios.gs`.
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: script de Google para enviar los recordatorios`
 
 ---
 
@@ -293,7 +293,7 @@ Mensajes:
 | Error `clave` | `El script no reconoce a DocVet. Copialo de nuevo y volvé a publicarlo.` |
 | Otro error | `El script de Gmail informó un error.` |
 
-- [ ] **Step 1: Write the failing tests**, con `http.server` local en un hilo:
+- [x] **Step 1: Write the failing tests**, con `http.server` local en un hilo:
 
 ```python
 def test_sincronizar_manda_el_pedido_y_lee_la_respuesta(...)   # JSON exacto; la clave va en el cuerpo, no en la dirección
@@ -307,10 +307,10 @@ def test_direcciones_rechazadas(...)
 def test_el_error_no_lleva_la_clave_secreta(...)               # ni en str(error) ni en el log
 def test_el_script_lleva_la_clave(...)                         # no queda __CLAVE_SECRETA__
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/unit/test_cliente_correo.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** con `urllib.request` y un `HTTPRedirectHandler` propio. Comprobar con `uv build` que el `.gs` queda dentro del wheel.
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: comunicación con el script de Gmail`
+- [x] **Step 2: Run** `uv run pytest tests/unit/test_cliente_correo.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** con `urllib.request` y un `HTTPRedirectHandler` propio. Comprobar con `uv build` que el `.gs` queda dentro del wheel.
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: comunicación con el script de Gmail`
 
 ---
 
@@ -358,7 +358,7 @@ def hay_que_avisar(session: Session, hoy: date, ahora: datetime) -> bool
   Si al consultar llega `desconocido`, la fila queda `fallido` con el detalle `No hay constancia del envío`.
 - `hay_que_avisar`: activo, con pendientes o con `ultimo_error`, y sin comunicación hace más de una hora.
 
-- [ ] **Step 1: Write the failing tests.** `GoogleEnMemoria` implementa `ScriptRemoto`, con `avisos`, `pedidos`, `caido: bool` y `perder_respuesta: bool`.
+- [x] **Step 1: Write the failing tests.** `GoogleEnMemoria` implementa `ScriptRemoto`, con `avisos`, `pedidos`, `caido: bool` y `perder_respuesta: bool`.
 
 ```python
 # configuración
@@ -387,10 +387,10 @@ def test_desactivado_no_llama_a_google(...)
 def test_un_cambio_durante_la_llamada_no_se_pierde(...)    # se edita mientras Google responde: la próxima vez se manda
 def test_hay_que_avisar(...)                               # 59 minutos no, 61 sí; sin pendientes ni error, no
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/services/test_config_recordatorios.py tests/services/test_sincronizacion.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: sincronización de los recordatorios`
+- [x] **Step 2: Run** `uv run pytest tests/services/test_config_recordatorios.py tests/services/test_sincronizacion.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: sincronización de los recordatorios`
 
 ---
 
@@ -420,7 +420,7 @@ class Sincronizador(QObject):                                 # sincronizador.py
 - `SesionUsuario.recordatorios_actualizados = Signal()`. Cada `datos_modificados` llama a `contexto.sincronizar()`. Cuando `terminado` trae `cambios > 0`, la ventana emite `recordatorios_actualizados` en sus sesiones. Esta señal no vuelve a sincronizar.
 - `VentanaPrincipal.etiqueta_recordatorios`, en la barra de estado y oculta por defecto: `Hay recordatorios sin comunicar a Google. Se reintenta solo.` Se actualiza al `terminado`, según `hay_que_avisar`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_el_resultado_vuelve_al_hilo_de_qt(qtbot)            # la tarea corre en otro hilo; al_terminar, en el principal
@@ -434,10 +434,10 @@ def test_un_error_inesperado_no_abre_un_modal(...)           # avisos.errores ==
 def test_la_ventana_avisa_si_hace_mas_de_una_hora(...)
 def test_al_salir_espera_lo_pendiente(...)                   # closeEvent llama a cerrar(5)
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/ui -q`. Expected: fallan solo los nuevos.
-- [ ] **Step 3: Implement** y conectarlo en `app.main`, después de `preparar_contexto`.
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: comunicación en segundo plano`
+- [x] **Step 2: Run** `uv run pytest tests/ui -q`. Expected: fallan solo los nuevos.
+- [x] **Step 3: Implement** y conectarlo en `app.main`, después de `preparar_contexto`.
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: comunicación en segundo plano`
 
 ---
 
@@ -455,7 +455,7 @@ def test_al_salir_espera_lo_pendiente(...)                   # closeEvent llama 
 - `AvisosAnterioresDialogo(sesion, anteriores: list[AvisoAnterior])`: `lista` con casillas sin marcar, `boton_cancelar_avisos` («Cancelar los elegidos», deshabilitado sin elección), `boton_conservar` («Conservar todos») y `elegidos() -> list[Origen]`.
 - `SesionUsuario.preguntar_avisos_anteriores(nuevo: Origen) -> None`: lee los anteriores y, si hay, abre el diálogo y cancela los elegidos. Se llama solo después de un alta y antes de emitir `datos_modificados`. El registro ya está guardado: cerrar el diálogo o un error acá no lo deshace.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_viene_marcada_y_se_habilita_con_la_fecha(...)
@@ -472,10 +472,10 @@ def test_cerrar_el_dialogo_conserva_todos(...)
 def test_cancelar_desde_otra_consulta_no_pisa_la_que_esta_abierta(...)
     # la consulta anterior estaba abierta y su version cambió: al guardarla aparece el aviso de recarga que ya existe
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/ui -q`. Expected: fallan solo los nuevos.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** lo mismo. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: casilla de recordatorio y avisos anteriores`
+- [x] **Step 2: Run** `uv run pytest tests/ui -q`. Expected: fallan solo los nuevos.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** lo mismo. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: casilla de recordatorio y avisos anteriores`
 
 ---
 
@@ -488,7 +488,7 @@ def test_cancelar_desde_otra_consulta_no_pisa_la_que_esta_abierta(...)
 - Sanidad: columna «Recordatorio» antes de «Anulación». Historia clínica: fila «Recordatorio» después de «Fecha de control», solo si hay fecha.
 - `SeccionAnimal` se recarga también con `recordatorios_actualizados`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_columna_recordatorio(...)                         # «Pendiente» y, tras sincronizar, «Programado» sin tocar nada
@@ -497,10 +497,10 @@ def test_detalle_de_la_consulta(...)
 def test_consulta_sin_fecha_de_control_no_muestra_la_fila(...)
 def test_la_recarga_conserva_la_fila_elegida(...)
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_sanidad.py tests/ui/test_historia_clinica.py -q`. Expected: fallan solo los nuevos.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: estado del recordatorio en la ficha`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_sanidad.py tests/ui/test_historia_clinica.py -q`. Expected: fallan solo los nuevos.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: estado del recordatorio en la ficha`
 
 ---
 
@@ -518,7 +518,7 @@ def test_la_recarga_conserva_la_fila_elegida(...)
 - **Regenerar la clave:** confirma antes, porque hay que volver a copiar y publicar el script.
 - **Guía:** los pasos de `docs/recordatorios.md`, con los nombres de los botones anotados en la tarea 1, resumidos en la pantalla. Incluye cómo actualizar el script sin que cambie la dirección (nueva versión de la misma implementación) y la pantalla de Google que avisa que la aplicación no está verificada.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_solo_la_ve_el_propietario(...)
@@ -533,10 +533,10 @@ def test_desactivar_vacia_la_cuenta(...)
 def test_avisa_si_el_script_es_viejo(...)
 def test_cerrar_la_pestana_con_una_prueba_en_curso(...)    # no falla al llegar la respuesta
 ```
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_recordatorios_config.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** la pantalla y escribir la guía.
-- [ ] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
-- [ ] **Step 5: Commit** `Fase 7d: configuración de los recordatorios`
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_recordatorios_config.py -q`. Expected: FAIL.
+- [x] **Step 3: Implement** la pantalla y escribir la guía.
+- [x] **Step 4: Run** `uv run pytest tests/ui -q`. Expected: PASS.
+- [x] **Step 5: Commit** `Fase 7d: configuración de los recordatorios`
 
 ---
 
@@ -545,10 +545,10 @@ def test_cerrar_la_pestana_con_una_prueba_en_curso(...)    # no falla al llegar 
 **Files:**
 - Modify: `tests/ui/test_recorrido.py`, `docs/PLAN.md`, `docs/superpowers/specs/2026-12-16-fase-7d-recordatorios-design.md`, este plan
 
-- [ ] **Step 1: Write the test** `test_recorrido_de_un_recordatorio`, con `GoogleEnMemoria`: configurar, cargar un cliente con correo y una vacuna con próxima dosis → Google tiene el aviso. Cambiar la fecha → se mueve. Cargar otra vacuna y cancelar el anterior → queda solo el nuevo. Marcar el fallecimiento → no queda ninguno.
-- [ ] **Step 2: Run** `uv run pytest tests/ui/test_recorrido.py -q`. Expected: PASS. Si falla, corregirlo en su tarea, con su propio test.
-- [ ] **Step 3: Capturas** offscreen del diálogo sanitario, la sub-pestaña Plan, el diálogo de avisos anteriores, la ficha y la configuración, con tema claro y oscuro, a 1200×760. Revisar textos cortados y contraste.
-- [ ] **Step 4: Run** `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check` y un arranque de `python -m docvet`. Expected: todo en verde y sin errores en el log.
+- [x] **Step 1: Write the test** `test_recorrido_de_un_recordatorio`, con `GoogleEnMemoria`: configurar, cargar un cliente con correo y una vacuna con próxima dosis → Google tiene el aviso. Cambiar la fecha → se mueve. Cargar otra vacuna y cancelar el anterior → queda solo el nuevo. Marcar el fallecimiento → no queda ninguno.
+- [x] **Step 2: Run** `uv run pytest tests/ui/test_recorrido.py -q`. Expected: PASS. Si falla, corregirlo en su tarea, con su propio test.
+- [x] **Step 3: Capturas** offscreen del diálogo sanitario, la sub-pestaña Plan, el diálogo de avisos anteriores, la ficha y la configuración, con tema claro y oscuro, a 1200×760. Revisar textos cortados y contraste.
+- [x] **Step 4: Run** `uv run pytest -q`, `uv run ruff check`, `uv run ruff format --check` y un arranque de `python -m docvet`. Expected: todo en verde y sin errores en el log.
 - [ ] **Step 5: Prueba real, con el usuario,** siguiendo `docs/recordatorios.md`: instalar, correo de prueba, y programar, mover y cancelar un aviso mirando la hoja. Dejar uno para el día siguiente con la PC apagada y comprobar que llega entre las 7 y las 8.
-- [ ] **Step 6: Update** `docs/PLAN.md` («7d completada», con las piezas reutilizables y, para la fase 8, que el ejecutable incluya `recordatorios.gs`) y el spec, con lo que haya cambiado.
-- [ ] **Step 7: Commit** `Fase 7d: recorrido completo y documentación`. Después, revisión final de la rama y PR a `master`.
+- [x] **Step 6: Update** `docs/PLAN.md` («7d completada», con las piezas reutilizables y, para la fase 8, que el ejecutable incluya `recordatorios.gs`) y el spec, con lo que haya cambiado.
+- [x] **Step 7: Commit** `Fase 7d: recorrido completo y documentación`. Después, revisión final de la rama y PR a `master`.

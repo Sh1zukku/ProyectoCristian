@@ -202,7 +202,15 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
        - Los archivos del disco pasan por `contexto.archivos`, que los tests reemplazan con `ArchivosFalsos`.
        - Con un conflicto de versión, `sesion.confirmar_recarga` ofrece "Recargar" o "Seguir editando".
      - **Para la fase 8:** si se arma un ejecutable, comprobar que incluya la traducción de Qt (`translations/qtbase_es.qm`; sin ella los botones salen en inglés y queda un aviso en el log) y que pueda crear y borrar la carpeta temporal donde se extraen los adjuntos (`docvet-*`).
-   - **7d pendiente (agregada el 2026-12-16 a pedido del usuario):** recordatorios por correo a los clientes el día de la próxima visita, enviados por un script en la cuenta de Gmail de la veterinaria. Va antes de la fase 8. Diseño en `docs/superpowers/specs/2026-12-16-fase-7d-recordatorios-design.md` y plan en `docs/superpowers/plans/2026-12-16-fase-7d-recordatorios.md`.
+   - **7d completada (2026-12-17):** recordatorios por correo a los clientes el día de la próxima visita, enviados por un script en la cuenta de Gmail de la veterinaria. Diseño en `docs/superpowers/specs/2026-12-16-fase-7d-recordatorios-design.md`, plan en `docs/superpowers/plans/2026-12-16-fase-7d-recordatorios.md` y guía de instalación en `docs/recordatorios.md`.
+     - **Pendiente, con la cuenta real:** instalar el script definitivo y comprobar que un aviso llega con la PC apagada.
+     - Piezas reutilizables:
+       - `contexto.ejecutor` corre una tarea en segundo plano y entrega el resultado en el hilo de la interfaz. Los tests lo reemplazan con `EjecutorInmediato` o `EjecutorDiferido`.
+       - `avisos_deseados` (`services/recordatorios.py`) decide qué avisos corresponden. Los servicios de clientes, animales y registros no saben de recordatorios: `sincronizar` compara y manda las diferencias.
+       - `sesion.datos_modificados` también pide una comunicación con Google. Nada que escuche `recordatorios_actualizados` puede emitirla, porque se comunicaría sin parar.
+       - Si cambia `correo/recordatorios.gs`, hay que subir su `VERSION`: así DocVet avisa que se vuelva a publicar.
+       - `tests/google_en_memoria.py` reemplaza a Google. La lógica del script se prueba con Node (`tests/script/`).
+     - **Para la fase 8:** el ejecutable tiene que incluir `docvet/correo/recordatorios.gs`, y el README tiene que enlazar `docs/recordatorios.md`.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
 ## Estrategia de tests

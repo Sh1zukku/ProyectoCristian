@@ -172,6 +172,9 @@ class RecordatoriosPestana(QWidget):
         desplazable.setWidgetResizable(True)
         desplazable.setFrameShape(QScrollArea.Shape.NoFrame)
         desplazable.setWidget(pagina)
+        # Sin fondo propio: se ve el de la pestaña.
+        desplazable.viewport().setAutoFillBackground(False)
+        pagina.setAutoFillBackground(False)
 
         # Los mensajes y Guardar quedan siempre a la vista.
         pie = QHBoxLayout()
