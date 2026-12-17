@@ -109,9 +109,10 @@ conectarse antes de la fecha, el correo sale igual.
   - `clave` (UUID): lo identifica en Google.
   - Cuatro FK opcionales, una por tipo de registro, con un CHECK de que haya exactamente una.
     Cada una es única: un registro tiene un solo recordatorio.
-  - `fecha`, `huella` (hash del contenido confirmado), `estado` (`programado`, `enviado`,
-    `cancelado` o `fallido`), `detalle` del error y `enviado_at`.
-  - «Pendiente» no se guarda: es la diferencia entre lo que debería estar y esta tabla.
+  - `fecha`, `huella` (hash del contenido confirmado), `estado` (`pendiente`, `programado`,
+    `enviado`, `cancelado` o `fallido`), `detalle` del error y `enviado_at`.
+  - La fila se crea como `pendiente` antes de hablar con Google. Así, si la respuesta se pierde,
+    el reintento usa la misma clave y no duplica el aviso.
 - **`config_recordatorios`**, de una sola fila: activo, dirección del script, clave secreta,
   nombre de la veterinaria, teléfono, hora de envío, última comunicación y último error. Va en
   la base y no en `config.toml` para configurarla una sola vez para todas las PCs.
@@ -176,7 +177,7 @@ Próxima dosis:  [✓] [12/03/2027 ▾]
 
 **En la ficha**, una columna «Recordatorio» en las tablas de Sanidad y una fila en el detalle de
 la consulta. Textos posibles: «Programado», «Pendiente», «Enviado», «No se envió: motivo», «Sin
-correo», «No» o vacío si no hay fecha. «Enviado» significa que Gmail aceptó el
+correo», «Sin configurar», «No» o vacío si no hay fecha. «Enviado» significa que Gmail aceptó el
 correo, no que el cliente lo haya leído: un rebote llega a la casilla de Gmail.
 
 **Menú «Recordatorios»**, solo para el propietario:
@@ -192,7 +193,8 @@ configurados, no molesta: solo el formulario lo aclara junto a la casilla.
 Se instala el script en la cuenta nueva y se reemplaza la dirección en la pantalla. DocVet
 primero vacía los avisos de la cuenta anterior y después programa todo en la nueva. Si la
 anterior no responde, no cambia en silencio: explica que podrían salir avisos repetidos y cómo
-desactivar el script a mano, y pide confirmación.
+desactivar el script a mano, y pide confirmación. Desactivar los recordatorios hace lo mismo:
+vacía los avisos de la cuenta, porque si no seguirían saliendo.
 
 ## Seguridad y permisos
 - La casilla se edita con el mismo permiso que su registro. La configuración, solo el
@@ -201,7 +203,8 @@ desactivar el script a mano, y pide confirmación.
   secreta, que DocVet genera al azar y se puede regenerar. Nunca va en la dirección ni en el log.
 - DocVet solo acepta direcciones `https://script.google.com/…` y solo sigue redirecciones a
   dominios de Google.
-- El script pide permiso para esa hoja y para enviar correo, no para leer la casilla.
+- El script pide permiso para esa hoja, para enviar correo y para crear su tarea horaria. No pide
+  leer la casilla.
 - El log no lleva nombres ni correos de clientes.
 
 ## Tests

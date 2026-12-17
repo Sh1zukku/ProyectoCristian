@@ -202,6 +202,7 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
        - Los archivos del disco pasan por `contexto.archivos`, que los tests reemplazan con `ArchivosFalsos`.
        - Con un conflicto de versión, `sesion.confirmar_recarga` ofrece "Recargar" o "Seguir editando".
      - **Para la fase 8:** si se arma un ejecutable, comprobar que incluya la traducción de Qt (`translations/qtbase_es.qm`; sin ella los botones salen en inglés y queda un aviso en el log) y que pueda crear y borrar la carpeta temporal donde se extraen los adjuntos (`docvet-*`).
+   - **7d pendiente (agregada el 2026-12-16 a pedido del usuario):** recordatorios por correo a los clientes el día de la próxima visita, enviados por un script en la cuenta de Gmail de la veterinaria. Va antes de la fase 8. Diseño en `docs/superpowers/specs/2026-12-16-fase-7d-recordatorios-design.md` y plan en `docs/superpowers/plans/2026-12-16-fase-7d-recordatorios.md`.
 8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
 
 ## Estrategia de tests
