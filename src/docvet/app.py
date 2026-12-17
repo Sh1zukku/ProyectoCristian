@@ -28,6 +28,8 @@ from docvet.ui.contexto import ContextoApp
 from docvet.ui.errores import MENSAJE_INESPERADO
 from docvet.ui.login import LoginDialogo
 from docvet.ui.primer_arranque import PrimerArranqueDialogo
+from docvet.ui.segundo_plano import EjecutorHilo
+from docvet.ui.sincronizador import Sincronizador
 from docvet.ui.ventana_principal import VentanaPrincipal
 
 MENSAJE_SIN_CONEXION = (
@@ -35,7 +37,7 @@ MENSAJE_SIN_CONEXION = (
     ".env (o [database] url en config.toml) y que PostgreSQL esté funcionando."
 )
 MENSAJE_SIN_TABLAS = (
-    "La base de datos no tiene las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
+    "La base de datos no tiene todas las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
 )
 
 
@@ -60,7 +62,8 @@ def verificar_base(conectable: Engine | Connection) -> None:
 
 
 def _verificar_tablas(conexion: Connection) -> None:
-    if not inspect(conexion).has_table("usuario"):
+    # La segunda es la más nueva: sin ella, falta aplicar las últimas migraciones.
+    if not all(inspect(conexion).has_table(tabla) for tabla in ("usuario", "recordatorio")):
         raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
 
 
@@ -72,6 +75,7 @@ def preparar_contexto(settings: Settings, avisos: Avisos, archivos: Archivos) ->
         fabrica=crear_fabrica_de_sesiones(engine),
         avisos=avisos,
         archivos=archivos,
+        ejecutor=EjecutorHilo(),
     )
 
 
@@ -161,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
             ventana.abrir(usuario)
 
     ventana = VentanaPrincipal(contexto, pedir_login=pedir_login, al_quedar_vacio=al_quedar_vacio)
+    sincronizador = Sincronizador(contexto)
+    ventana.conectar(sincronizador)
 
     usuario: Usuario | None = None
     if hay_que_hacer_primer_arranque(contexto):
@@ -174,7 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     if usuario is None:
         return 0
     ventana.abrir(usuario)
+    sincronizador.iniciar()
     try:
         return app.exec()
     finally:
+        sincronizador.cerrar()  # si se salió desde el login, sin cerrar la ventana
         contexto.temporales.limpiar()

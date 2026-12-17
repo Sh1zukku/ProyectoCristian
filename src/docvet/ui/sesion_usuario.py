@@ -34,6 +34,9 @@ class SesionUsuario(QWidget):
     actor_actualizado = Signal()
     # Se guardó algo desde esta sesión: las fichas y el buscador se recargan.
     datos_modificados = Signal()
+    # Google contestó algo nuevo: las secciones muestran el estado de los recordatorios.
+    # No es un cambio de datos: no vuelve a comunicarse.
+    recordatorios_actualizados = Signal()
     # La sesión se cerró: la ventana principal saca su pestaña.
     terminada = Signal()
 
@@ -68,6 +71,7 @@ class SesionUsuario(QWidget):
         disposicion.addWidget(self.barra)
         disposicion.addWidget(divisor, 1)
 
+        self.datos_modificados.connect(lambda: self.contexto.sincronizar())
         self._mostrar_actor()
         self._verificando = False
 
