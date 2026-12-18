@@ -173,7 +173,7 @@ def test_empaquetado_encuentra_las_migraciones_en_meipass(monkeypatch):
 
 ### Task 3: Herramientas de PostgreSQL
 
-**Setup (una vez, en la PC de desarrollo):** instalar las herramientas cliente de PostgreSQL 17. Sirven contra el servidor 16 de Docker, porque `pg_dump` tiene que ser de una versión igual o mayor que la del servidor.
+**Setup (una vez, en la PC de desarrollo):** instalar las herramientas cliente de PostgreSQL 17 o más nuevas. Sirven contra el servidor 16 de Docker, porque `pg_dump` tiene que ser de una versión igual o mayor que la del servidor. **Hecho (2026-12-18):** quedó PostgreSQL 19 en `C:\Program Files\PostgreSQL\19\bin`, con su servicio en el puerto 5433, sin chocar con Docker en el 5432. `pg_dump` 19 ya se probó contra `docvet_test`.
 - Con el instalador de EDB, marcar solo "Command Line Tools".
 - O con `winget install PostgreSQL.PostgreSQL.17`. En ese caso, no dejar el servicio corriendo en el puerto 5432, que ya usa Docker.
 
