@@ -4,3 +4,8 @@
 [adjuntos]
 # Tamaño máximo de cada archivo adjunto a un estudio, en MB.
 max_mb = 25
+
+# [respaldo]
+# Carpeta con pg_dump y pg_restore. Si no se define, se busca en
+# C:\Program Files\PostgreSQL\*\bin (la versión más alta).
+# bin = "C:/Program Files/PostgreSQL/17/bin"

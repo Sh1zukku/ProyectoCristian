@@ -94,3 +94,20 @@ def test_settings_es_inmutable() -> None:
 
     with pytest.raises(AttributeError):
         settings.database_url = "otra"  # type: ignore[misc]
+
+
+def test_lee_la_carpeta_de_herramientas_de_postgres(tmp_path):
+    (tmp_path / "config.toml").write_text('[respaldo]\nbin = "C:/PG/17/bin"\n', encoding="utf-8")
+    s = load_settings(tmp_path / "config.toml", {"DOCVET_DATABASE_URL": "postgresql+psycopg://x"})
+    assert s.pg_bin == Path("C:/PG/17/bin")
+
+
+def test_sin_seccion_respaldo_pg_bin_es_none(tmp_path):
+    s = load_settings(tmp_path / "no.toml", {"DOCVET_DATABASE_URL": "postgresql+psycopg://x"})
+    assert s.pg_bin is None
+
+
+def test_respaldo_bin_que_no_es_texto_es_error(tmp_path):
+    (tmp_path / "config.toml").write_text("[respaldo]\nbin = 5\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="ruta"):
+        load_settings(tmp_path / "config.toml", {"DOCVET_DATABASE_URL": "postgresql+psycopg://x"})

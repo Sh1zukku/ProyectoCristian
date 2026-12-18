@@ -17,6 +17,7 @@ from docvet.app import (
     crear_excepthook,
     hay_que_hacer_primer_arranque,
     instalar_traduccion,
+    mensaje_sin_conexion,
     verificar_base,
 )
 from docvet.db.sesion import crear_engine
@@ -26,31 +27,36 @@ from docvet.ui.errores import MENSAJE_INESPERADO
 from tests.ui.soporte import AvisosFalsos
 
 
-def test_verificar_base_ok(engine: Engine):
-    verificar_base(engine)
+def test_verificar_base_ok(engine: Engine, tmp_path: Path):
+    verificar_base(engine, tmp_path)
 
 
-def test_verificar_base_sin_conexion(test_database_url: str):
+def test_verificar_base_sin_conexion(test_database_url: str, tmp_path: Path):
     url = make_url(test_database_url).set(database="docvet_no_existe_test")
     otro = crear_engine(url.render_as_string(hide_password=False))
     try:
         with pytest.raises(ErrorDeArranque, match="No se pudo conectar"):
-            verificar_base(otro)
+            verificar_base(otro, tmp_path)
     finally:
         otro.dispose()
 
 
 @pytest.mark.parametrize("tabla", ["usuario", "recordatorio"])
-def test_verificar_base_sin_tablas(engine: Engine, tabla: str):
+def test_verificar_base_sin_tablas(engine: Engine, tabla: str, tmp_path: Path):
     # Sin «recordatorio», la base es de una versión anterior y falta migrarla.
     with engine.connect() as conexion:
         transaccion = conexion.begin()
         conexion.execute(text(f"ALTER TABLE {tabla} RENAME TO otra"))
         try:
             with pytest.raises(ErrorDeArranque, match="alembic upgrade head"):
-                verificar_base(conexion)
+                verificar_base(conexion, tmp_path)
         finally:
             transaccion.rollback()
+
+
+def test_el_mensaje_sin_conexion_nombra_la_carpeta(tmp_path):
+    assert str(tmp_path / ".env") in mensaje_sin_conexion(tmp_path)
+    assert str(tmp_path / "config.toml") in mensaje_sin_conexion(tmp_path)
 
 
 def test_sin_usuarios_hay_que_hacer_primer_arranque(contexto: ContextoApp):

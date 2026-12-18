@@ -7,6 +7,7 @@
 """
 
 import logging
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -18,10 +19,11 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import OperationalError
 
-from docvet.config import ConfigError, Settings, load_settings
+from docvet.config import ENV_CONFIG_PATH, ConfigError, Settings, load_settings
 from docvet.db.sesion import crear_engine, crear_fabrica_de_sesiones
 from docvet.models.usuario import Usuario
 from docvet.services.autenticacion import hay_usuarios
+from docvet.ubicaciones import carpeta_configuracion
 from docvet.ui.archivos import Archivos, ArchivosQt
 from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
@@ -32,10 +34,15 @@ from docvet.ui.segundo_plano import EjecutorHilo
 from docvet.ui.sincronizador import Sincronizador
 from docvet.ui.ventana_principal import VentanaPrincipal
 
-MENSAJE_SIN_CONEXION = (
-    "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo "
-    ".env (o [database] url en config.toml) y que PostgreSQL esté funcionando."
-)
+
+def mensaje_sin_conexion(carpeta: Path) -> str:
+    return (
+        "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo "
+        f"{carpeta / '.env'} (o [database] url en {carpeta / 'config.toml'}) "
+        "y que PostgreSQL esté funcionando."
+    )
+
+
 MENSAJE_SIN_TABLAS = (
     "La base de datos no tiene todas las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
 )
@@ -50,7 +57,7 @@ def cargar_entorno(carpeta: Path) -> None:
     load_dotenv(carpeta / ".env", override=False)
 
 
-def verificar_base(conectable: Engine | Connection) -> None:
+def verificar_base(conectable: Engine | Connection, carpeta: Path) -> None:
     try:
         if isinstance(conectable, Engine):
             with conectable.connect() as conexion:
@@ -58,7 +65,7 @@ def verificar_base(conectable: Engine | Connection) -> None:
         else:
             _verificar_tablas(conectable)
     except OperationalError as error:
-        raise ErrorDeArranque(MENSAJE_SIN_CONEXION) from error
+        raise ErrorDeArranque(mensaje_sin_conexion(carpeta)) from error
 
 
 def _verificar_tablas(conexion: Connection) -> None:
@@ -67,9 +74,11 @@ def _verificar_tablas(conexion: Connection) -> None:
         raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
 
 
-def preparar_contexto(settings: Settings, avisos: Avisos, archivos: Archivos) -> ContextoApp:
+def preparar_contexto(
+    settings: Settings, avisos: Avisos, archivos: Archivos, carpeta: Path
+) -> ContextoApp:
     engine = crear_engine(settings.database_url)
-    verificar_base(engine)
+    verificar_base(engine, carpeta)
     return ContextoApp(
         settings=settings,
         fabrica=crear_fabrica_de_sesiones(engine),
@@ -143,12 +152,14 @@ def main(argv: list[str] | None = None) -> int:
     _configurar_log()
     if not instalar_traduccion(app):
         logging.getLogger("docvet").warning("No se encontró la traducción de Qt al castellano")
-    cargar_entorno(Path.cwd())
+    carpeta = carpeta_configuracion()
+    cargar_entorno(carpeta)
     avisos = AvisosQt()
     sys.excepthook = crear_excepthook(avisos)
 
     try:
-        contexto = preparar_contexto(load_settings(), avisos, ArchivosQt())
+        ruta_config = None if ENV_CONFIG_PATH in os.environ else carpeta / "config.toml"
+        contexto = preparar_contexto(load_settings(ruta_config), avisos, ArchivosQt(), carpeta)
     except (ConfigError, ErrorDeArranque) as error:
         QMessageBox.critical(None, "DocVet", str(error))
         return 1

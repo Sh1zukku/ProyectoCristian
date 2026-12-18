@@ -31,6 +31,7 @@ class ConfigError(Exception):
 class Settings:
     database_url: str
     max_adjunto_bytes: int = DEFAULT_MAX_ADJUNTO_MB * _MB
+    pg_bin: Path | None = None
 
 
 def load_settings(
@@ -54,7 +55,15 @@ def load_settings(
     if not isinstance(max_mb, int | float) or max_mb <= 0:
         raise ConfigError(f"[adjuntos] max_mb debe ser un número positivo (vale {max_mb!r})")
 
-    return Settings(database_url=database_url, max_adjunto_bytes=int(max_mb * _MB))
+    pg_bin = datos.get("respaldo", {}).get("bin")
+    if pg_bin is not None and not isinstance(pg_bin, str):
+        raise ConfigError("[respaldo] bin debe ser una ruta (texto)")
+
+    return Settings(
+        database_url=database_url,
+        max_adjunto_bytes=int(max_mb * _MB),
+        pg_bin=Path(pg_bin) if pg_bin else None,
+    )
 
 
 def _leer_toml(ruta: Path) -> dict[str, Any]:
