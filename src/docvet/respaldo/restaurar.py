@@ -48,51 +48,109 @@ def restaurar(
             "La copia es de una versión de DocVet más nueva que este programa. "
             "Usá el programa con el que se hizo."
         )
+    # El archivo se valida entero antes de tocar la base.
+    csv_adjuntos = _validar_archivo(archivo, manifiesto)
+    previa: Path | None = None
     if not _esta_vacia(database_url):
         if not reemplazar:
             raise ErrorDeRespaldo("La base ya tiene datos. Para pisarlos, agregá --reemplazar.")
-        previa = carpeta_respaldos / nombre_copia(
-            "antes-de-restaurar", ahora, _revision_de_la_base(database_url)
+        previa = _ruta_libre(
+            carpeta_respaldos
+            / nombre_copia("antes-de-restaurar", ahora, _revision_de_la_base(database_url))
         )
         generar_copia(database_url, herramientas, previa, TipoCopia.COMPLETA)
         _vaciar(database_url)
+    try:
+        _aplicar(database_url, herramientas, archivo, manifiesto, csv_adjuntos, ahora)
+    except Exception as error:
+        if previa is None:
+            raise
+        raise ErrorDeRespaldo(
+            f"No se pudo restaurar la copia ({error}). "
+            f"La base quedó vacía o incompleta; los datos anteriores están en {previa}."
+        ) from error
+    return manifiesto
 
+
+def _validar_archivo(archivo: Path, manifiesto: Manifiesto) -> bytes | None:
+    try:
+        with zipfile.ZipFile(archivo) as z:
+            nombres = set(z.namelist())
+            if _DUMP not in nombres:
+                raise ErrorDeRespaldo("La copia no trae los datos (falta docvet.dump).")
+            if manifiesto.tipo is not TipoCopia.SIN_ADJUNTOS:
+                return None
+            if _CSV not in nombres:
+                raise ErrorDeRespaldo("La copia no trae la lista de archivos adjuntos.")
+            return z.read(_CSV)
+    except (OSError, zipfile.BadZipFile) as error:
+        raise ErrorDeRespaldo("El archivo no es una copia de DocVet.") from error
+
+
+def _ruta_libre(ruta: Path) -> Path:
+    """Nunca pisa una copia previa: si el nombre existe, agrega un contador."""
+    candidata, n = ruta, 1
+    while candidata.exists():
+        n += 1
+        candidata = ruta.with_name(f"{ruta.stem}-{n}{ruta.suffix}")
+    return candidata
+
+
+def _aplicar(
+    database_url: str,
+    herramientas: HerramientasPg,
+    archivo: Path,
+    manifiesto: Manifiesto,
+    csv_adjuntos: bytes | None,
+    ahora: datetime,
+) -> None:
     with tempfile.TemporaryDirectory() as temporal:
         with zipfile.ZipFile(archivo) as z:
             dump = Path(z.extract(_DUMP, temporal))
-            csv_adjuntos = z.read(_CSV) if _CSV in z.namelist() else None
         _restaurar_dump(database_url, herramientas, dump, Path(temporal))
-    if manifiesto.tipo is TipoCopia.SIN_ADJUNTOS:
-        if csv_adjuntos is None:
-            raise ErrorDeRespaldo("La copia no trae la lista de archivos adjuntos.")
+    if csv_adjuntos is not None:
         _cargar_adjuntos_sin_contenido(database_url, csv_adjuntos, ahora)
     if manifiesto.revision != revision_del_programa():
         actualizar_a_head(database_url)
-    return manifiesto
 
 
 def _restaurar_dump(
     database_url: str, herramientas: HerramientasPg, dump: Path, temporal: Path
 ) -> None:
-    argumentos = ["--no-owner", "--no-privileges", "--exit-on-error", str(dump)]
+    # --single-transaction: si algo falla, no queda una base a medio restaurar.
+    argumentos = [
+        "--no-owner",
+        "--no-privileges",
+        "--exit-on-error",
+        "--single-transaction",
+        str(dump),
+    ]
     try:
         herramientas.ejecutar("pg_restore", database_url, argumentos)
         return
     except ErrorDeRespaldo as error:
         if "unrecognized configuration parameter" not in str(error):
             raise
-    # Herramientas más nuevas que el servidor: el dump trae SET que el servidor no conoce
-    # (p. ej. transaction_timeout). Se pasa por SQL, sin esas líneas, y se carga con psql.
+        original = error
+    # Herramientas más nuevas que el servidor: el dump trae SET que el servidor no conoce.
+    # Se pasa por SQL, sin esa línea, y se carga con psql.
     _vaciar(database_url)
     script = temporal / "docvet.sql"
     herramientas.convertir_a_sql(dump, script)
     lineas = script.read_bytes().splitlines(keepends=True)
+    # Solo se quita transaction_timeout (el único SET de PG17+ que pg_dump emite al inicio).
+    # startswith es seguro: pg_dump pone cada SET en su propia línea al comienzo, y los datos
+    # de las tablas de DocVet van en COPY, donde una línea de texto no puede empezar así
+    # sin ser parte de un valor de columna de varias líneas, que DocVet no guarda.
     script.write_bytes(
         b"".join(ln for ln in lineas if not ln.startswith(b"SET transaction_timeout"))
     )
-    herramientas.ejecutar(
-        "psql", database_url, ["-q", "-1", "-v", "ON_ERROR_STOP=1", "-f", str(script)]
-    )
+    try:
+        herramientas.ejecutar(
+            "psql", database_url, ["-q", "-1", "-v", "ON_ERROR_STOP=1", "-f", str(script)]
+        )
+    except ErrorDeRespaldo as error:
+        raise ErrorDeRespaldo(f"{error} (pg_restore había fallado antes: {original})") from original
 
 
 def _esta_vacia(database_url: str) -> bool:

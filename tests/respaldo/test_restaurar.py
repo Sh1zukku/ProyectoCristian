@@ -19,6 +19,7 @@ from docvet.errores import ErrorDeRespaldo
 from docvet.models.cliente import Cliente
 from docvet.models.estudios import EstudioAdjunto
 from docvet.models.usuario import Usuario
+from docvet.respaldo import restaurar as modulo_restaurar
 from docvet.respaldo.archivo import TipoCopia, generar_copia, leer_manifiesto
 from docvet.respaldo.restaurar import restaurar
 from docvet.services.adjuntos import agregar_adjunto, leer_contenido_adjunto
@@ -208,3 +209,115 @@ def test_rechaza_un_archivo_que_no_es_una_copia(destino, herramientas_pg, tmp_pa
     ajeno.write_bytes(b"no es un zip")
     with pytest.raises(ErrorDeRespaldo, match="no es una copia"):
         _restaurar(destino, herramientas_pg, ajeno, tmp_path)
+
+
+def _zip_sin(origen: Path, destino: Path, quitar: str) -> Path:
+    with zipfile.ZipFile(origen) as o, zipfile.ZipFile(destino, "w") as d:
+        for item in o.infolist():
+            if item.filename != quitar:
+                d.writestr(item.filename, o.read(item.filename))
+    return destino
+
+
+@pytest.mark.parametrize("faltante", ["docvet.dump", "estudio_adjunto.csv"])
+def test_valida_el_archivo_antes_de_tocar_la_base(
+    faltante, copia_drive, destino_con_datos, herramientas_pg, tmp_path
+):
+    incompleta = _zip_sin(copia_drive, tmp_path / "incompleta.zip", faltante)
+    with pytest.raises(ErrorDeRespaldo, match="no trae"):
+        _restaurar(destino_con_datos, herramientas_pg, incompleta, tmp_path, reemplazar=True)
+    with Session(destino_con_datos.engine) as s:
+        assert s.scalar(select(Usuario.username)) == "otro"
+    assert not (tmp_path / "respaldos").exists()
+
+
+def test_si_falla_despues_de_vaciar_avisa_donde_esta_la_copia_previa(
+    copia_drive, destino_con_datos, herramientas_pg, tmp_path
+):
+    corrupta = tmp_path / "corrupta.zip"
+    with zipfile.ZipFile(copia_drive) as o, zipfile.ZipFile(corrupta, "w") as d:
+        for item in o.infolist():
+            datos = b"basura" if item.filename == "docvet.dump" else o.read(item.filename)
+            d.writestr(item.filename, datos)
+    with pytest.raises(ErrorDeRespaldo, match="quedó vacía o incompleta") as info:
+        _restaurar(destino_con_datos, herramientas_pg, corrupta, tmp_path, reemplazar=True)
+    [previa] = (tmp_path / "respaldos").glob("antes-de-restaurar-*.zip")
+    assert str(previa) in str(info.value)
+
+
+def test_un_reintento_en_el_mismo_minuto_no_pisa_la_copia_previa(tmp_path):
+    ruta = tmp_path / "antes-de-restaurar-2026-12-18-1030-abc.zip"
+    assert modulo_restaurar._ruta_libre(ruta) == ruta
+    ruta.write_bytes(b"1")
+    segunda = modulo_restaurar._ruta_libre(ruta)
+    assert segunda.name == "antes-de-restaurar-2026-12-18-1030-abc-2.zip"
+    segunda.write_bytes(b"2")
+    assert modulo_restaurar._ruta_libre(ruta).name.endswith("-abc-3.zip")
+
+
+class _FalsasHerramientas:
+    def __init__(self, fallos):
+        self.fallos = fallos  # programa -> excepción
+        self.llamadas = []
+
+    def ejecutar(self, programa, database_url, argumentos, **kwargs):
+        self.llamadas.append((programa, list(argumentos)))
+        if programa in self.fallos:
+            raise self.fallos[programa]
+        return b""
+
+    def convertir_a_sql(self, dump, script):
+        script.write_bytes(b"SET transaction_timeout = 0;\nSET x = 1;\n")
+
+
+def test_pg_restore_usa_transaccion_unica_y_corta_ante_errores(tmp_path):
+    falsas = _FalsasHerramientas({})
+    modulo_restaurar._restaurar_dump(
+        "postgresql+psycopg://u:p@h/d", falsas, tmp_path / "x", tmp_path
+    )
+    [(programa, argumentos)] = falsas.llamadas
+    assert programa == "pg_restore"
+    assert {"--single-transaction", "--exit-on-error", "--no-owner", "--no-privileges"} <= set(
+        argumentos
+    )
+
+
+def test_otro_error_de_pg_restore_se_propaga_sin_fallback(tmp_path):
+    falsas = _FalsasHerramientas({"pg_restore": ErrorDeRespaldo("pg_restore falló: otra cosa")})
+    with pytest.raises(ErrorDeRespaldo, match="otra cosa"):
+        modulo_restaurar._restaurar_dump(
+            "postgresql+psycopg://u:p@h/d", falsas, tmp_path / "x", tmp_path
+        )
+    assert [p for p, _ in falsas.llamadas] == ["pg_restore"]
+
+
+def test_parametro_desconocido_activa_el_fallback_por_psql(tmp_path, monkeypatch):
+    vaciados = []
+    monkeypatch.setattr(modulo_restaurar, "_vaciar", vaciados.append)
+    falsas = _FalsasHerramientas(
+        {
+            "pg_restore": ErrorDeRespaldo(
+                'pg_restore falló: unrecognized configuration parameter "transaction_timeout"'
+            )
+        }
+    )
+    modulo_restaurar._restaurar_dump(
+        "postgresql+psycopg://u:p@h/d", falsas, tmp_path / "x", tmp_path
+    )
+    assert [p for p, _ in falsas.llamadas] == ["pg_restore", "psql"]
+    assert len(vaciados) == 1
+    assert (tmp_path / "docvet.sql").read_bytes() == b"SET x = 1;\n"
+
+
+def test_si_falla_psql_del_fallback_se_incluye_el_error_original(tmp_path, monkeypatch):
+    monkeypatch.setattr(modulo_restaurar, "_vaciar", lambda url: None)
+    falsas = _FalsasHerramientas(
+        {
+            "pg_restore": ErrorDeRespaldo("pg_restore falló: unrecognized configuration parameter"),
+            "psql": ErrorDeRespaldo("psql falló: boom"),
+        }
+    )
+    with pytest.raises(ErrorDeRespaldo, match=r"boom.*pg_restore había fallado"):
+        modulo_restaurar._restaurar_dump(
+            "postgresql+psycopg://u:p@h/d", falsas, tmp_path / "x", tmp_path
+        )
