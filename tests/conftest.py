@@ -11,11 +11,13 @@
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 from dotenv import load_dotenv
 from sqlalchemy import Engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from docvet.db.migraciones import actualizar_a_head
@@ -61,3 +63,33 @@ def db_session(engine: Engine) -> Iterator[Session]:
         finally:
             session.close()
             transaccion.rollback()
+
+
+@contextmanager
+def crear_base_aparte(url_de_test: str, nombre: str) -> Iterator[tuple[Engine, str]]:
+    """Crea una base vacía aparte (su nombre debe terminar en ``_test``) y la borra al salir."""
+    url = make_url(url_de_test).set(database=nombre).render_as_string(hide_password=False)
+    validar_url_de_test(url)
+    admin = crear_engine(url_de_test).execution_options(isolation_level="AUTOCOMMIT")
+    with admin.connect() as conexion:
+        conexion.execute(text(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)'))
+        conexion.execute(text(f'CREATE DATABASE "{nombre}"'))
+    engine = crear_engine(url)
+    try:
+        yield engine, url
+    finally:
+        engine.dispose()
+        with admin.connect() as conexion:
+            conexion.execute(text(f'DROP DATABASE IF EXISTS "{nombre}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture
+def base_aparte(test_database_url: str, engine: Engine) -> Iterator[Engine]:
+    with crear_base_aparte(test_database_url, "docvet_migraciones_test") as (base, _url):
+        yield base
+
+
+@pytest.fixture
+def url_aparte(base_aparte: Engine) -> str:
+    return base_aparte.url.render_as_string(hide_password=False)
