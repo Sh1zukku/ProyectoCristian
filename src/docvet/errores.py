@@ -51,3 +51,19 @@ class AdjuntoCorrupto(DocVetError):
 
 class ErrorDeCorreo(DocVetError):
     """No se pudo hablar con el script de Gmail que envía los recordatorios."""
+
+
+class ScriptDesactualizado(ErrorDeCorreo):
+    """El script de Gmail instalado es de una versión que no conoce el pedido."""
+
+
+class ErrorDeRespaldo(DocVetError):
+    """Falló una copia de seguridad o su restauración. El mensaje nunca lleva la contraseña."""
+
+
+class CopiaDemasiadoGrande(ErrorDeRespaldo):
+    """La copia no entra en un pedido al script de Google."""
+
+
+class ErrorDeArranque(Exception):
+    """La app no puede arrancar; el mensaje está listo para mostrar."""

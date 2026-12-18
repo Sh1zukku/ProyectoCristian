@@ -11,9 +11,11 @@ from PySide6.QtGui import QAction, QCloseEvent, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QTabWidget, QWidget
 
 from docvet.models.usuario import Usuario
+from docvet.services.respaldo import ResultadoRespaldo, hay_que_avisar_respaldo
 from docvet.services.sincronizacion import Resumen, hay_que_avisar
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.presentacion import color_de_usuario, sin_atajo
+from docvet.ui.respaldador import Respaldador
 from docvet.ui.sesion_usuario import SesionUsuario
 from docvet.ui.sincronizador import Sincronizador
 
@@ -35,6 +37,7 @@ class VentanaPrincipal(QMainWindow):
         self._saliendo = False
         self._quitando = False
         self._sincronizador: Sincronizador | None = None
+        self._respaldador: Respaldador | None = None
 
         self.pestanas_usuarios = QTabWidget()
         self.pestanas_usuarios.setTabsClosable(True)
@@ -46,8 +49,14 @@ class VentanaPrincipal(QMainWindow):
         self.etiqueta_recordatorios = QLabel(
             "Hay recordatorios sin comunicar a Google. Se reintenta solo."
         )
+        self.etiqueta_respaldo = QLabel(
+            "Hace más de 3 días que no se hace una copia de seguridad en Drive. "
+            "El propietario puede revisarlo en Recordatorios y copia."
+        )
         self.statusBar().addWidget(self.etiqueta_recordatorios)
+        self.statusBar().addWidget(self.etiqueta_respaldo)
         self._avisar_recordatorios(False)
+        self._avisar_respaldo(False)
 
         self._crear_menu()
         self.setWindowTitle("DocVet")
@@ -73,7 +82,7 @@ class VentanaPrincipal(QMainWindow):
         self.accion_usuarios.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_usuarios())
         )
-        self.accion_recordatorios = QAction("Recordatorios", self)
+        self.accion_recordatorios = QAction("Recordatorios y copia", self)
         self.accion_recordatorios.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_recordatorios())
         )
@@ -203,7 +212,36 @@ class VentanaPrincipal(QMainWindow):
 
     def _avisar_recordatorios(self, avisar: bool) -> None:
         self.etiqueta_recordatorios.setVisible(avisar)
-        self.statusBar().setVisible(avisar)  # vacía, ocuparía un renglón
+        self._mostrar_barra()
+
+    # --- Copia de seguridad ---
+
+    def conectar_respaldador(self, respaldador: Respaldador) -> None:
+        """Las secciones piden la copia por el contexto; acá se avisa si falta hace días."""
+        self._respaldador = respaldador
+        self.contexto.respaldar_ahora = lambda: respaldador.pedir(forzar=True)
+        respaldador.terminado.connect(self._al_respaldar)
+
+    def _al_respaldar(self, _resultado: ResultadoRespaldo) -> None:
+        for sesion in self.sesiones():
+            sesion.respaldo_actualizado.emit()
+        hecho = self.contexto.intentar(
+            self,
+            lambda session: hay_que_avisar_respaldo(session, datetime.now(UTC)),
+            mostrar=lambda _mensaje: None,
+        )
+        if hecho is not None:
+            self._avisar_respaldo(hecho.valor)
+
+    def _avisar_respaldo(self, avisar: bool) -> None:
+        self.etiqueta_respaldo.setVisible(avisar)
+        self._mostrar_barra()
+
+    def _mostrar_barra(self) -> None:
+        # Vacía, ocuparía un renglón.
+        self.statusBar().setVisible(
+            not self.etiqueta_recordatorios.isHidden() or not self.etiqueta_respaldo.isHidden()
+        )
 
     # --- Salir ---
 
@@ -229,6 +267,8 @@ class VentanaPrincipal(QMainWindow):
         self.hide()  # que no quede a la vista, congelada, mientras espera
         if self._sincronizador is not None:
             self._sincronizador.cerrar(5)
+        if self._respaldador is not None:
+            self._respaldador.cerrar()
         QApplication.quit()
 
 

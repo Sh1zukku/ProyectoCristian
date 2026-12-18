@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 
 from docvet.correo.cliente import DatosEnvio, Respuesta, Resultado, ScriptRemoto
-from docvet.errores import ErrorDeCorreo
+from docvet.errores import ErrorDeCorreo, ScriptDesactualizado
 from docvet.services.recordatorios import AvisoDeseado
 
 
@@ -30,7 +30,9 @@ class GoogleEnMemoria(ScriptRemoto):
         self.pedidos: list[Pedido] = []
         self.pruebas: list[tuple[str, DatosEnvio]] = []
         self.vaciados = 0
-        self.version = 1
+        self.respaldos: list[tuple[str, bytes]] = []
+        self.acepta_respaldo = True
+        self.version = 2
         self.caido = False
         self.perder_respuesta = False
         self.al_recibir: Callable[[], None] | None = None
@@ -85,6 +87,15 @@ class GoogleEnMemoria(ScriptRemoto):
     def probar(self, envio: DatosEnvio, correo: str) -> int:
         self._exigir_conexion()
         self.pruebas.append((correo, envio))
+        return self.version
+
+    def respaldar(self, nombre: str, contenido: bytes) -> int:
+        self._exigir_conexion()
+        if not self.acepta_respaldo:
+            raise ScriptDesactualizado(
+                "El script de Gmail está desactualizado: copialo y volvé a publicarlo."
+            )
+        self.respaldos.append((nombre, contenido))
         return self.version
 
     def _exigir_conexion(self) -> None:

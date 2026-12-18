@@ -66,19 +66,10 @@ def vacuna(
 
 
 @pytest.fixture
-def google() -> GoogleEnMemoria:
-    return GoogleEnMemoria()
-
-
-@pytest.fixture
-def comunicar(db_session: Session, google: GoogleEnMemoria) -> Callable[..., Resumen]:
+def comunicar(
+    db_session: Session, google: GoogleEnMemoria, fabrica: Callable[[], Session]
+) -> Callable[..., Resumen]:
     """Sincroniza con sesiones propias sobre la conexión del test."""
-    conexion = db_session.connection()
-
-    def fabrica() -> Session:
-        return Session(
-            bind=conexion, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
 
     def _comunicar(hoy: date = HOY) -> Resumen:
         db_session.commit()
@@ -249,7 +240,7 @@ def test_sin_conexion_queda_pendiente_y_despues_sale(
     assert (resumen.comunicado, resumen.error, resumen.pendientes) == (True, None, 0)
     assert config.ultimo_error is None
     assert config.ultima_comunicacion is not None
-    assert config.version_script == 1
+    assert config.version_script == google.version
     assert len(google.avisos) == 1
 
 

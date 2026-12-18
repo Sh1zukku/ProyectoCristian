@@ -198,7 +198,7 @@ def test_avisa_si_el_script_es_viejo(
     p = abrir(sesion, cuentas)
     p.actualizar_situacion()
     assert aviso not in p.situacion.text()
-    monkeypatch.setattr(modulo, "version_incluida", lambda: 2)
+    monkeypatch.setattr(modulo, "version_incluida", lambda: 3)
     p.actualizar_situacion()
     assert aviso in p.situacion.text()
 

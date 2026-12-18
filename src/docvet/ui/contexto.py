@@ -36,6 +36,8 @@ class ContextoApp:
     temporales: Temporales = field(default_factory=Temporales)
     # Pide comunicar los recordatorios a Google, en segundo plano. Lo conecta la ventana.
     sincronizar: Callable[[], None] = lambda: None
+    # Pide una copia de seguridad en Drive ahora, en segundo plano. Lo conecta la ventana.
+    respaldar_ahora: Callable[[], None] = lambda: None
 
     @contextmanager
     def transaccion(self) -> Iterator[Session]:

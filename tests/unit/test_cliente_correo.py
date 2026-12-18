@@ -1,5 +1,7 @@
 """El cliente HTTP del script de Google, contra un servidor local."""
 
+import base64
+import hashlib
 import json
 import logging
 import threading
@@ -22,7 +24,12 @@ from docvet.correo.cliente import (
     validar_url,
     version_incluida,
 )
-from docvet.errores import DatosInvalidos, ErrorDeCorreo
+from docvet.errores import (
+    CopiaDemasiadoGrande,
+    DatosInvalidos,
+    ErrorDeCorreo,
+    ScriptDesactualizado,
+)
 from docvet.services.recordatorios import AvisoDeseado, TipoRegistro
 
 SECRETA = "una-clave-muy-secreta"
@@ -310,4 +317,77 @@ def test_el_script_lleva_la_clave() -> None:
 
 
 def test_version_incluida() -> None:
-    assert version_incluida() == 1
+    assert version_incluida() == 2
+
+
+def test_respaldar_envia_base64_y_hash(servidor: ServidorFalso) -> None:
+    servidor.respuesta = {"ok": True, "version": 2, "archivo": "a.zip"}
+    contenido = bytes(range(256)) * 3
+
+    assert _script(servidor).respaldar("a.zip", contenido) == 2
+
+    [(metodo, ruta, cuerpo), _] = servidor.pedidos
+    assert (metodo, ruta) == ("POST", "/exec")
+    assert json.loads(cuerpo) == {
+        "clave_secreta": SECRETA,
+        "accion": "respaldo",
+        "nombre": "a.zip",
+        "contenido": base64.b64encode(contenido).decode(),
+        "sha256": hashlib.sha256(contenido).hexdigest(),
+    }
+
+
+def test_script_v1_se_lee_como_desactualizado(servidor: ServidorFalso) -> None:
+    servidor.respuesta = {"ok": False, "error": "pedido", "detalle": "Acción desconocida"}
+
+    with pytest.raises(ScriptDesactualizado) as error:
+        _script(servidor).respaldar("a.zip", b"x")
+
+    assert str(error.value) == (
+        "El script de Gmail está desactualizado: copialo y volvé a publicarlo."
+    )
+    assert isinstance(error.value, ErrorDeCorreo)
+
+
+def test_otro_error_del_script_no_es_desactualizado(servidor: ServidorFalso) -> None:
+    servidor.respuesta = {"ok": False, "error": "pedido", "detalle": "Hash distinto"}
+
+    with pytest.raises(ErrorDeCorreo) as error:
+        _script(servidor).respaldar("a.zip", b"x")
+
+    assert not isinstance(error.value, ScriptDesactualizado)
+    assert str(error.value) == ERROR_DEL_SCRIPT
+
+
+def test_copia_de_mas_de_20mb_no_se_envia(servidor: ServidorFalso) -> None:
+    with pytest.raises(CopiaDemasiadoGrande) as error:
+        _script(servidor).respaldar("a.zip", b"x" * (16 * 1024 * 1024))
+
+    assert str(error.value) == (
+        "La copia pesa más de 20 MB y Google podría no aceptarla. Avisá al técnico."
+    )
+    assert servidor.pedidos == []
+
+
+def test_respaldar_espera_300_segundos(
+    servidor: ServidorFalso, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    servidor.respuesta = {"ok": True, "version": 2, "archivo": "a.zip"}
+    esperas: list[float | None] = []
+    construir = modulo.build_opener
+
+    def espiar(*manejadores: Any) -> Any:
+        abridor = construir(*manejadores)
+        abrir = abridor.open
+        abridor.open = lambda pedido, *a, timeout=None, **k: (  # type: ignore[method-assign]
+            esperas.append(timeout),
+            abrir(pedido, *a, timeout=timeout, **k),
+        )[1]
+        return abridor
+
+    monkeypatch.setattr(modulo, "build_opener", espiar)
+
+    _script(servidor, espera=10).respaldar("a.zip", b"x")
+    _script(servidor, espera=10).vaciar()
+
+    assert esperas == [300, 300, 10, 10]  # cada pedido y su redirección

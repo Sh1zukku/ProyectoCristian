@@ -13,13 +13,15 @@ function instalar() {
   ScriptApp.newTrigger('cadaHora').timeBased().everyHours(1).create();
 }
 
-const VERSION = 1;
+const VERSION = 2;
 const CLAVE_SECRETA = '__CLAVE_SECRETA__';
 
 const ZONA = 'America/Argentina/Buenos_Aires';
 const ULTIMA_HORA = 20; // a esta hora, lo que no salió se da por fallido
 const DIAS_GUARDADOS = 60;
 const NOMBRE_HOJA = 'Recordatorios';
+const CARPETA_RESPALDOS = 'Respaldos DocVet';
+const RESPALDOS_GUARDADOS = 30;
 const COLUMNAS = [
   'clave', 'estado', 'fecha', 'correo', 'cliente', 'animal', 'motivo', 'detalle', 'enviado_at',
 ];
@@ -41,7 +43,9 @@ function doPost(e) {
   if (!pedido || pedido.clave_secreta !== CLAVE_SECRETA) {
     return responder({ ok: false, error: 'clave', detalle: '' });
   }
-  const acciones = { sincronizar: sincronizar, vaciar: vaciar, prueba: prueba };
+  const acciones = {
+    sincronizar: sincronizar, vaciar: vaciar, prueba: prueba, respaldo: respaldo,
+  };
   if (!Object.prototype.hasOwnProperty.call(acciones, pedido.accion)) {
     return responder({ ok: false, error: 'pedido', detalle: 'Acción desconocida' });
   }
@@ -49,8 +53,10 @@ function doPost(e) {
   try {
     bloqueo.waitLock(30000);
     const respuesta = acciones[pedido.accion](pedido);
-    respuesta.ok = true;
-    respuesta.version = VERSION;
+    if (respuesta.ok !== false) {
+      respuesta.ok = true;
+      respuesta.version = VERSION;
+    }
     return responder(respuesta);
   } catch (error) {
     return responder({ ok: false, error: 'interno', detalle: String(error) });
@@ -138,6 +144,27 @@ function prueba(pedido) {
     'Si está leyendo este correo, los recordatorios de ' + nombre + ' funcionan.\n\n' + nombre,
     { name: nombre });
   return {};
+}
+
+/** Guarda una copia de seguridad en Drive y deja solo las más recientes. */
+function respaldo(pedido) {
+  const bytes = Utilities.base64Decode(pedido.contenido);
+  const resumen = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes)
+    .map(function (byte) { return ('0' + (byte & 0xff).toString(16)).slice(-2); }).join('');
+  if (resumen !== pedido.sha256) {
+    return { ok: false, error: 'pedido', detalle: 'Hash distinto' };
+  }
+  const nombre = String(pedido.nombre);
+  const carpetas = DriveApp.getFoldersByName(CARPETA_RESPALDOS);
+  const carpeta = carpetas.hasNext() ? carpetas.next() : DriveApp.createFolder(CARPETA_RESPALDOS);
+  carpeta.createFile(Utilities.newBlob(bytes, 'application/zip', nombre));
+  // Los nombres empiezan con la fecha: por nombre, de la más nueva a la más vieja.
+  const archivos = [];
+  const todos = carpeta.getFiles();
+  while (todos.hasNext()) archivos.push(todos.next());
+  archivos.sort(function (a, b) { return a.getName() < b.getName() ? 1 : -1; });
+  archivos.slice(RESPALDOS_GUARDADOS).forEach(function (archivo) { archivo.setTrashed(true); });
+  return { archivo: nombre };
 }
 
 // --- La tarea horaria ---

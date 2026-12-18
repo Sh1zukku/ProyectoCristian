@@ -1,12 +1,24 @@
+import sys
+from pathlib import Path
+
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, text
 
 import docvet.models  # noqa: F401  (registra las tablas en Base.metadata)
 from docvet.db.base import Base
-from docvet.db.migraciones import configuracion_alembic
+from docvet.db.migraciones import (
+    EstadoBase,
+    configuracion_alembic,
+    estado_de_la_base,
+    revision_actual,
+    revision_conocida,
+    revision_del_programa,
+)
+
+RAIZ_DEL_REPO = Path(__file__).resolve().parents[2]
 
 
 def test_las_migraciones_dejan_el_esquema_igual_a_los_modelos(engine: Engine) -> None:
@@ -55,3 +67,43 @@ def test_la_metadata_usa_nombres_de_restricciones_estables() -> None:
     convencion = Base.metadata.naming_convention
 
     assert {"pk", "fk", "uq", "ix", "ck"} <= set(convencion)
+
+
+def test_base_sin_tablas_esta_vacia(base_aparte: Engine) -> None:
+    with base_aparte.connect() as c:
+        assert estado_de_la_base(c) is EstadoBase.VACIA
+        assert revision_actual(c) is None
+
+
+def test_base_migrada_esta_al_dia(engine: Engine) -> None:
+    with engine.connect() as c:
+        assert estado_de_la_base(c) is EstadoBase.AL_DIA
+        assert revision_actual(c) == revision_del_programa()
+
+
+def test_base_en_una_revision_anterior_esta_vieja(base_aparte: Engine, url_aparte: str) -> None:
+    command.upgrade(configuracion_alembic(url_aparte), "70a10077b74c")
+    with base_aparte.connect() as c:
+        assert estado_de_la_base(c) is EstadoBase.VIEJA
+        assert revision_actual(c) == "70a10077b74c"
+
+
+def test_revision_desconocida_es_nueva(base_aparte: Engine, url_aparte: str) -> None:
+    command.upgrade(configuracion_alembic(url_aparte), "head")
+    with base_aparte.begin() as c:
+        c.execute(text("UPDATE alembic_version SET version_num = 'ffffffffffff'"))
+    with base_aparte.connect() as c:
+        assert estado_de_la_base(c) is EstadoBase.NUEVA
+
+
+def test_revision_conocida() -> None:
+    assert revision_conocida(revision_del_programa())
+    assert not revision_conocida("ffffffffffff")
+
+
+def test_empaquetado_encuentra_las_migraciones_en_meipass(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(RAIZ_DEL_REPO), raising=False)
+    config = configuracion_alembic("postgresql+psycopg://x")
+    assert config.config_file_name is None
+    assert Path(config.get_main_option("script_location")) == RAIZ_DEL_REPO / "migrations"

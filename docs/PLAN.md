@@ -211,7 +211,19 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
        - Si cambia `correo/recordatorios.gs`, hay que subir su `VERSION`: así DocVet avisa que se vuelva a publicar.
        - `tests/google_en_memoria.py` reemplaza a Google. La lógica del script se prueba con Node (`tests/script/`).
      - **Para la fase 8:** el ejecutable tiene que incluir `docvet/correo/recordatorios.gs`, y el README tiene que enlazar `docs/recordatorios.md`.
-8. **Empaquetado:** README con la instalación de PostgreSQL, creación de la BD, `alembic upgrade head` y ejecución. Empaquetado opcional con PyInstaller.
+8. ✅ **Empaquetado, instalación y copia de seguridad** (completado 2026-12-18): ejecutable con PyInstaller, migraciones al abrir, copia diaria a Drive y restauración. Diseño en `docs/superpowers/specs/2026-12-18-fase-8-empaquetado-design.md`, plan en `docs/superpowers/plans/2026-12-18-fase-8-empaquetado.md`; instalación, actualización y restauración en el README.
+   - **Pendiente, con la PC y la cuenta reales:**
+     - Instalar en la veterinaria.
+     - Probar la copia en Drive con el tamaño real de los datos y con un archivo cercano a 20 MB (el límite de `doPost` del script no está documentado).
+     - Probar una restauración completa.
+     - Ejecutar una vez de punta a punta el camino principal de `pg_restore` con herramientas y servidor de la misma versión (en desarrollo solo corrió el alternativo, por la diferencia 19/16).
+     - Mirar en pantalla el asistente de primer arranque y el aviso de actualización del ejecutable.
+   - Piezas:
+     - `docvet/respaldo/` (archivo de copia, herramientas de PostgreSQL, arranque con migración y restauración), `services/respaldo.py`, `ui/respaldador.py` y `ui/respaldo.py` (sección en Recordatorios y copia).
+     - `admin.py` (`DocVetAdmin.exe`) y `empaquetado/` (receta `docvet.spec` y puntos de entrada). Se arma con `uv run pyinstaller empaquetado/docvet.spec --noconfirm`.
+     - `ubicaciones.py`: configuración en `%PROGRAMDATA%\DocVet\` (`.env`, `config.toml`) y copias locales en `%PROGRAMDATA%\DocVet\respaldos\`.
+   - **Cambio respecto del diseño:** `DocVet.exe --verificar` y `--restaurar` pasaron a `DocVetAdmin.exe verificar` y `DocVetAdmin.exe restaurar <archivo> [--reemplazar]`, un ejecutable de consola aparte, porque `DocVet.exe` no tiene consola.
+   - Si cambia `correo/recordatorios.gs`, subir su `VERSION` (hoy 2; la copia a Drive la exige).
 
 ## Estrategia de tests
 - Se usa un PostgreSQL real con una base `docvet_test`, porque SQLite no se comporta igual con `bytea`, los enums y las fechas.

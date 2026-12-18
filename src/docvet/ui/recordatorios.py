@@ -47,6 +47,7 @@ from docvet.services.esquemas import DatosRecordatorios, validar_correo
 from docvet.services.sincronizacion import contar_pendientes, vaciar_cuenta
 from docvet.ui.errores import mensaje_de_error
 from docvet.ui.formularios import construir, etiqueta_mensaje, etiqueta_valor
+from docvet.ui.respaldo import SeccionRespaldo
 from docvet.ui.widgets.fecha import sin_rueda
 
 if TYPE_CHECKING:
@@ -133,6 +134,7 @@ class RecordatoriosPestana(QWidget):
         self.informe = QLabel()
         self.informe.setTextFormat(Qt.TextFormat.PlainText)
         self.informe.setWordWrap(True)
+        self.seccion_respaldo = SeccionRespaldo(sesion)
         self._armar()
 
         for campo in (self.campo_url, self.campo_nombre, self.campo_telefono):
@@ -167,6 +169,7 @@ class RecordatoriosPestana(QWidget):
         contenido.addLayout(de_prueba)
         contenido.addWidget(self.situacion)
         contenido.addWidget(caja_guia)
+        contenido.addWidget(self.seccion_respaldo)
         contenido.addStretch()
         desplazable = QScrollArea()
         desplazable.setWidgetResizable(True)

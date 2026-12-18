@@ -20,8 +20,9 @@ costo.
 3. En DocVet, tocá **Copiar script**. Pegalo en el editor y guardá con Ctrl+S.
 4. En la barra de arriba del editor hay una lista con nombres: dejá elegido **instalar** y tocá
    **Ejecutar**.
-5. Google pide permisos para ver la hoja, enviar correos con esa cuenta y trabajar solo cada hora.
-   Aceptalos. Si dice que no verificó la aplicación, es normal, porque el script es tuyo: tocá
+5. Google pide permisos para ver la hoja, enviar correos con esa cuenta, trabajar solo cada hora y
+   guardar archivos en su Drive (ahí van las copias de seguridad, en la carpeta «Respaldos DocVet», que
+   el script crea solo). Aceptalos. Si dice que no verificó la aplicación, es normal, porque el script es tuyo: tocá
    **Configuración avanzada** y después **Ir a … (no seguro)**.
 6. Arriba a la derecha, **Implementar → Nueva implementación**. En el engranaje elegí **Aplicación web** y
    completá:
@@ -44,6 +45,9 @@ Cuando DocVet avisa que hay una versión nueva, o después de **Generar otra cla
 2. Elegí **instalar** y tocá **Ejecutar**. Los avisos ya programados se conservan.
 3. **Implementar → Administrar implementaciones**, el lápiz, Versión: **Nueva versión**, **Implementar**.
 
+La copia de seguridad a Drive necesita la **versión 2** del script: con una versión 1 la copia falla.
+Si DocVet avisa que hay que volver a publicar, es esto.
+
 Hecho así, la dirección no cambia. Con «Nueva implementación» sí cambia, y habría que pegar la nueva.
 
 ## Cambiar de cuenta o desactivar
@@ -64,3 +68,4 @@ de Apps Script; si no, sus avisos podrían seguir saliendo.
 | La clave no coincide | Copiá el script de nuevo y publicá una versión nueva (ver «Actualizar el script»). |
 | No llega la prueba | Esperá un minuto y mirá en la carpeta de correo no deseado. |
 | En la ficha dice que el envío falló | Suele ser una dirección mal escrita: corregila en la ficha del cliente. |
+| La copia dice «El script de Gmail está desactualizado…» | Hay instalada una versión vieja del script. Seguí «Actualizar el script»; si Google pide permisos nuevos (Drive), aceptalos al ejecutar **instalar**. |

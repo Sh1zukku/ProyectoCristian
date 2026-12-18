@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 const RUTA = path.join(__dirname, '../../src/docvet/correo/recordatorios.gs');
 const CLAVE = 'clave-de-prueba';
@@ -83,6 +84,7 @@ function cuentaFalsa(ahora) {
     propiedades: {},
     hojas: {},
     bloqueado: false,
+    carpetas: [],
   };
   class Reloj extends Date {
     constructor(...datos) { super(...(datos.length ? datos : [cuenta.ahora.getTime()])); }
@@ -98,6 +100,27 @@ function cuentaFalsa(ahora) {
   const exigirBloqueo = () => {
     if (!cuenta.bloqueado) throw new Error('Se tocó la hoja sin tomar el bloqueo');
   };
+  const carpetaDeDrive = (carpeta) => ({
+    createFile(blob) {
+      exigirBloqueo();
+      carpeta.archivos.push({ ...blob, enPapelera: false });
+      return blob;
+    },
+    getFiles() {
+      const vivos = carpeta.archivos.filter((archivo) => !archivo.enPapelera);
+      let i = 0;
+      return {
+        hasNext: () => i < vivos.length,
+        next() {
+          const archivo = vivos[i++];
+          return {
+            getName: () => archivo.nombre,
+            setTrashed: (valor) => { archivo.enPapelera = valor; },
+          };
+        },
+      };
+    },
+  });
   const contexto = vm.createContext({
     Date: Reloj,
     console,
@@ -142,7 +165,31 @@ function cuentaFalsa(ahora) {
         }),
       }),
     },
+    DriveApp: {
+      getFoldersByName(nombre) {
+        const halladas = cuenta.carpetas.filter((carpeta) => carpeta.nombre === nombre);
+        let i = 0;
+        return {
+          hasNext: () => i < halladas.length,
+          next: () => carpetaDeDrive(halladas[i++]),
+        };
+      },
+      createFolder(nombre) {
+        const carpeta = { nombre, archivos: [] };
+        cuenta.carpetas.push(carpeta);
+        return carpetaDeDrive(carpeta);
+      },
+    },
     Utilities: {
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      base64Decode: (texto) => [...Buffer.from(texto, 'base64')].map((b) => (b > 127 ? b - 256 : b)),
+      // Como en Google, los bytes van con signo.
+      computeDigest(algoritmo, bytes) {
+        if (algoritmo !== 'SHA_256') throw new Error(`Algoritmo sin simular: ${algoritmo}`);
+        const resumen = crypto.createHash('sha256').update(Buffer.from(bytes)).digest();
+        return [...resumen].map((b) => (b > 127 ? b - 256 : b));
+      },
+      newBlob: (bytes, tipo, nombre) => ({ bytes: Buffer.from(bytes), tipo, nombre }),
       formatDate(fecha, zona, formato) {
         const partes = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
           timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -168,6 +215,8 @@ function cuentaFalsa(ahora) {
     if (cuando) cuenta.ahora = new Date(cuando);
     contexto.cadaHora();
   };
+  /** Los archivos de la carpeta, incluidos los de la papelera. */
+  cuenta.carpeta = (nombre) => cuenta.carpetas.find((c) => c.nombre === nombre).archivos;
   cuenta.instalar = () => contexto.instalar();
   /** Las filas de la hoja como objetos, según su encabezado. */
   cuenta.filas = () => {
