@@ -37,6 +37,12 @@ class Manifiesto:
     adjuntos: int
 
 
+def url_libpq(database_url: str) -> str:
+    """La URL de SQLAlchemy convertida a la que entiende psycopg (libpq)."""
+    libpq = make_url(database_url).set(drivername="postgresql")
+    return libpq.render_as_string(hide_password=False)
+
+
 def _version_docvet() -> str:
     try:
         return version("docvet")
@@ -69,9 +75,8 @@ def _volcar(
     database_url: str, herramientas: HerramientasPg, dump: Path, tipo: TipoCopia
 ) -> tuple[Manifiesto, bytes | None]:
     """pg_dump, CSV y conteo comparten un mismo snapshot: ven la base en el mismo instante."""
-    libpq = make_url(database_url).set(drivername="postgresql")
     try:
-        with psycopg.connect(libpq.render_as_string(hide_password=False), autocommit=True) as con:
+        with psycopg.connect(url_libpq(database_url), autocommit=True) as con:
             con.execute("BEGIN ISOLATION LEVEL REPEATABLE READ")
             fila = con.execute("SELECT pg_export_snapshot()").fetchone()
             assert fila is not None

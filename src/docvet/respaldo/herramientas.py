@@ -48,6 +48,18 @@ class HerramientasPg:
         ]
         return _correr(programa, comando, url.password, entrada)
 
+    def convertir_a_sql(self, dump: Path, script: Path) -> None:
+        """pg_restore sin conexión: escribe el dump como script SQL."""
+        comando = [
+            str(self.bin / _nombre("pg_restore")),
+            "--no-owner",
+            "--no-privileges",
+            "-f",
+            str(script),
+            str(dump),
+        ]
+        _correr("pg_restore", comando, None, None)
+
     def version(self) -> str:
         comando = [str(self.bin / _nombre("pg_dump")), "--version"]
         return _correr("pg_dump", comando, None, None).decode("utf-8", errors="replace").strip()
