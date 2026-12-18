@@ -125,11 +125,19 @@ def _restaurar_dump(
             raise
         original = error
     # Herramientas más nuevas que el servidor: el dump trae SET que el servidor no conoce.
-    # Se pasa por SQL, sin esa línea, y se carga con psql.
-    _vaciar(database_url)
+    # Se pasa por SQL, sin esa línea, y se carga con psql. La conversión y el chequeo van
+    # antes de vaciar: si el script se rechaza, la base queda como estaba.
     script = temporal / "docvet.sql"
     herramientas.convertir_a_sql(dump, script)
     lineas = script.read_bytes().splitlines(keepends=True)
+    if not _protegido_por_restrict(lineas):
+        raise ErrorDeRespaldo(
+            "Las herramientas de PostgreSQL no protegen la restauración por psql "
+            "(hacen falta 17.6, 16.10, 15.14 o más nuevas, que agregan \\restrict). "
+            "Actualizá PostgreSQL o usá herramientas de la misma versión que el servidor. "
+            f"(pg_restore había fallado antes: {original})"
+        )
+    _vaciar(database_url)
     # Solo se quita transaction_timeout (el único SET de PG17+ que pg_dump emite al inicio).
     # startswith es seguro: pg_dump pone cada SET en su propia línea al comienzo, y los datos
     # de las tablas de DocVet van en COPY, donde una línea de texto no puede empezar así
@@ -143,6 +151,21 @@ def _restaurar_dump(
         )
     except ErrorDeRespaldo as error:
         raise ErrorDeRespaldo(f"{error} (pg_restore había fallado antes: {original})") from original
+
+
+def _protegido_por_restrict(lineas: list[bytes]) -> bool:
+    """El script abre con \\restrict: psql no ejecuta meta-comandos que vengan en los datos.
+
+    pg_restore (17.6, 16.10, 15.14 y posteriores) lo escribe después de los comentarios del
+    encabezado y antes de cualquier SQL. Sin esa línea, un dump armado a mano podría hacer
+    que psql ejecute comandos en la PC (por ejemplo con \\!).
+    """
+    for linea in lineas:
+        texto = linea.strip()
+        if not texto or texto.startswith(b"--"):
+            continue
+        return texto.startswith(b"\\restrict ")
+    return False
 
 
 def _esta_vacia(database_url: str) -> bool:

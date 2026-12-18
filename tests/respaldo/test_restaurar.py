@@ -255,10 +255,17 @@ def test_un_reintento_en_el_mismo_minuto_no_pisa_la_copia_previa(tmp_path):
     assert ruta_libre(ruta).name.endswith("-abc-3.zip")
 
 
+SCRIPT_PROTEGIDO = (
+    b"--\n-- PostgreSQL database dump\n--\n\n\\restrict abc123\n\n"
+    b"SET transaction_timeout = 0;\nSET x = 1;\n"
+)
+
+
 class _FalsasHerramientas:
-    def __init__(self, fallos):
+    def __init__(self, fallos, script=SCRIPT_PROTEGIDO):
         self.fallos = fallos  # programa -> excepción
         self.llamadas = []
+        self.script = script
 
     def ejecutar(self, programa, database_url, argumentos, **kwargs):
         self.llamadas.append((programa, list(argumentos)))
@@ -267,7 +274,7 @@ class _FalsasHerramientas:
         return b""
 
     def convertir_a_sql(self, dump, script):
-        script.write_bytes(b"SET transaction_timeout = 0;\nSET x = 1;\n")
+        script.write_bytes(self.script)
 
 
 def test_pg_restore_usa_transaccion_unica_y_corta_ante_errores(tmp_path):
@@ -306,7 +313,33 @@ def test_parametro_desconocido_activa_el_fallback_por_psql(tmp_path, monkeypatch
     )
     assert [p for p, _ in falsas.llamadas] == ["pg_restore", "psql"]
     assert len(vaciados) == 1
-    assert (tmp_path / "docvet.sql").read_bytes() == b"SET x = 1;\n"
+    assert (tmp_path / "docvet.sql").read_bytes() == (
+        b"--\n-- PostgreSQL database dump\n--\n\n\\restrict abc123\n\nSET x = 1;\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        b"--\n-- PostgreSQL database dump\n--\n\nSET transaction_timeout = 0;\nSET x = 1;\n",
+        b"SET x = 1;\n\\restrict abc123\n",
+        b"",
+    ],
+    ids=["sin-restrict", "restrict-tarde", "vacio"],
+)
+def test_el_fallback_rechaza_un_script_sin_proteccion_restrict(tmp_path, monkeypatch, script):
+    vaciados = []
+    monkeypatch.setattr(modulo_restaurar, "_vaciar", vaciados.append)
+    falsas = _FalsasHerramientas(
+        {"pg_restore": ErrorDeRespaldo("pg_restore falló: unrecognized configuration parameter")},
+        script=script,
+    )
+    with pytest.raises(ErrorDeRespaldo, match=r"17\.6"):
+        modulo_restaurar._restaurar_dump(
+            "postgresql+psycopg://u:p@h/d", falsas, tmp_path / "x", tmp_path
+        )
+    assert [p for p, _ in falsas.llamadas] == ["pg_restore"]
+    assert vaciados == []
 
 
 def test_si_falla_psql_del_fallback_se_incluye_el_error_original(tmp_path, monkeypatch):

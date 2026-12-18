@@ -79,12 +79,19 @@ la red.
    [adjuntos]
    max_mb = 25                                         # tamaño máximo de un archivo adjunto
    ```
-6. **Carpeta de copias locales**, con permiso de escritura para todos los usuarios de Windows (en una consola
-   de administrador; el argumento va entre comillas por los paréntesis):
+6. **Permisos.** En una consola de administrador, cerrá `C:\ProgramData\DocVet` para que los usuarios
+   comunes solo puedan leerla, y creá la carpeta de copias locales, que sí necesitan poder escribir (los
+   argumentos van entre comillas por los paréntesis):
    ```
    mkdir C:\ProgramData\DocVet\respaldos
+   icacls "C:\ProgramData\DocVet" /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX"
    icacls "C:\ProgramData\DocVet\respaldos" /grant "*S-1-5-32-545:(OI)(CI)M"
    ```
+   Por defecto, cualquier usuario de Windows puede crear archivos en `ProgramData`. Sin este paso, otro usuario
+   podría dejar ahí un `config.toml` cuyo `[respaldo] bin` apunte a un programa suyo, y DocVet lo ejecutaría.
+   Para comprobarlo, `icacls "C:\ProgramData\DocVet"` tiene que mostrar `BUILTIN\Usuarios:(OI)(CI)(RX)` (o
+   `BUILTIN\Users`) como único permiso de ese grupo. Si más adelante editás el `.env` o el `config.toml`,
+   hacelo como administrador.
 7. **Acceso directo** a `C:\Program Files\DocVet\DocVet.exe` en el escritorio.
 8. **Verificar la instalación:**
    ```
