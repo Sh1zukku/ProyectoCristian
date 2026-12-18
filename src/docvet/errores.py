@@ -51,3 +51,7 @@ class AdjuntoCorrupto(DocVetError):
 
 class ErrorDeCorreo(DocVetError):
     """No se pudo hablar con el script de Gmail que envía los recordatorios."""
+
+
+class ErrorDeRespaldo(DocVetError):
+    """Falló una copia de seguridad o su restauración. El mensaje nunca lleva la contraseña."""

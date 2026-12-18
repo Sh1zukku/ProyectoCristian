@@ -22,6 +22,8 @@ from sqlalchemy.orm import Session
 
 from docvet.db.migraciones import actualizar_a_head
 from docvet.db.sesion import crear_engine
+from docvet.errores import ErrorDeRespaldo
+from docvet.respaldo.herramientas import HerramientasPg, buscar_herramientas
 from tests.soporte import validar_url_de_test
 
 # Las variables ya definidas en el entorno tienen prioridad sobre el .env.
@@ -93,3 +95,17 @@ def base_aparte(test_database_url: str, engine: Engine) -> Iterator[Engine]:
 @pytest.fixture
 def url_aparte(base_aparte: Engine) -> str:
     return base_aparte.url.render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def herramientas_pg() -> HerramientasPg:
+    """pg_dump/pg_restore: ``DOCVET_TEST_PG_BIN`` o la instalación de PostgreSQL."""
+    try:
+        configurado = os.environ.get("DOCVET_TEST_PG_BIN")
+        herramientas = buscar_herramientas(Path(configurado) if configurado else None)
+        for programa in ("pg_dump", "pg_restore"):
+            if not (herramientas.bin / (programa + (".exe" if os.name == "nt" else ""))).is_file():
+                raise ErrorDeRespaldo(f"No está {programa} en {herramientas.bin}")
+    except ErrorDeRespaldo as error:
+        pytest.skip(f"Faltan pg_dump/pg_restore: {error}")
+    return herramientas
