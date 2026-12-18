@@ -249,7 +249,7 @@ def test_sin_conexion_queda_pendiente_y_despues_sale(
     assert (resumen.comunicado, resumen.error, resumen.pendientes) == (True, None, 0)
     assert config.ultimo_error is None
     assert config.ultima_comunicacion is not None
-    assert config.version_script == 1
+    assert config.version_script == google.version
     assert len(google.avisos) == 1
 
 

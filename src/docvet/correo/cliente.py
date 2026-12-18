@@ -4,6 +4,8 @@ La clave secreta va en el cuerpo del pedido, nunca en la dirección. Los errores
 no llevan ni la clave ni datos de los clientes: se pueden mostrar y registrar.
 """
 
+import base64
+import hashlib
 import json
 import re
 from collections.abc import Sequence
@@ -17,7 +19,12 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
-from docvet.errores import DatosInvalidos, ErrorDeCorreo
+from docvet.errores import (
+    CopiaDemasiadoGrande,
+    DatosInvalidos,
+    ErrorDeCorreo,
+    ScriptDesactualizado,
+)
 from docvet.services.recordatorios import AvisoDeseado
 
 # El script responde con una redirección al segundo. Los tests los reemplazan.
@@ -34,6 +41,12 @@ _NO_ESPERADA = (
 )
 _OTRA_CLAVE = "El script no reconoce a DocVet. Copialo de nuevo y volvé a publicarlo."
 _ERROR_DEL_SCRIPT = "El script de Gmail informó un error."
+_DESACTUALIZADO = "El script de Gmail está desactualizado: copialo y volvé a publicarlo."
+_COPIA_GRANDE = "La copia pesa más de 20 MB y Google podría no aceptarla. Avisá al técnico."
+
+# Google rechaza pedidos más grandes; el tope va sobre el texto base64, que es lo que viaja.
+MAX_RESPALDO_BASE64 = 20 * 1024 * 1024
+_ESPERA_RESPALDO = 300
 
 
 @dataclass(frozen=True)
@@ -76,6 +89,10 @@ class ScriptRemoto(Protocol):
 
     def probar(self, envio: DatosEnvio, correo: str) -> int:
         """Envía un correo de prueba. Devuelve la versión del script."""
+        ...
+
+    def respaldar(self, nombre: str, contenido: bytes) -> int:
+        """Guarda una copia en el Drive de la cuenta. Devuelve la versión del script."""
         ...
 
 
@@ -151,20 +168,35 @@ class ClienteScript(ScriptRemoto):
     def probar(self, envio: DatosEnvio, correo: str) -> int:
         return self._version(self._pedir("prueba", correo=correo, config=asdict(envio)))
 
+    def respaldar(self, nombre: str, contenido: bytes) -> int:
+        codificado = base64.b64encode(contenido).decode("ascii")
+        if len(codificado) > MAX_RESPALDO_BASE64:
+            raise CopiaDemasiadoGrande(_COPIA_GRANDE)
+        datos = self._pedir(
+            "respaldo",
+            _espera=_ESPERA_RESPALDO,
+            nombre=nombre,
+            contenido=codificado,
+            sha256=hashlib.sha256(contenido).hexdigest(),
+        )
+        return self._version(datos)
+
     def _version(self, datos: dict[str, Any]) -> int:
         try:
             return int(datos["version"])
         except (KeyError, TypeError, ValueError):
             raise ErrorDeCorreo(_NO_ESPERADA) from None
 
-    def _pedir(self, accion: str, **datos: Any) -> dict[str, Any]:
+    def _pedir(self, accion: str, *, _espera: float | None = None, **datos: Any) -> dict[str, Any]:
         _exigir_destino(self._url)
         cuerpo = {"clave_secreta": self._clave_secreta, "accion": accion, **datos}
         pedido = Request(
             self._url, json.dumps(cuerpo).encode(), {"Content-Type": "application/json"}
         )
         try:
-            with build_opener(_SoloGoogle).open(pedido, timeout=self._espera) as respuesta:
+            with build_opener(_SoloGoogle).open(
+                pedido, timeout=_espera or self._espera
+            ) as respuesta:
                 contenido = respuesta.read()
         except HTTPError:
             raise ErrorDeCorreo(_NO_ESPERADA) from None
@@ -177,6 +209,8 @@ class ClienteScript(ScriptRemoto):
         if not isinstance(leido, dict):
             raise ErrorDeCorreo(_NO_ESPERADA)
         if leido.get("ok") is not True:
+            if leido.get("error") == "pedido" and leido.get("detalle") == "Acción desconocida":
+                raise ScriptDesactualizado(_DESACTUALIZADO)
             raise ErrorDeCorreo(_OTRA_CLAVE if leido.get("error") == "clave" else _ERROR_DEL_SCRIPT)
         return leido
 

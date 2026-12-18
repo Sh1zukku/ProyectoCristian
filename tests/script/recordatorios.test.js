@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { cuentaFalsa } = require('./google_falso.js');
 
 const CONFIG = { nombre: 'Veterinaria San Roque', telefono: '351 555-1234', hora: 7 };
@@ -66,7 +67,7 @@ test('responde una entrada por cada clave', () => {
   const respuesta = cuenta.pedir('sincronizar', {
     config: CONFIG, guardar: [aviso('nueva')], cancelar: ['vieja'], consultar: ['otra', 'nada'],
   });
-  assert.equal(respuesta.version, 1);
+  assert.equal(respuesta.version, 2);
   assert.deepEqual(respuesta.resultados, [
     { clave: 'nueva', estado: 'programado', detalle: null, enviado_at: null },
     { clave: 'vieja', estado: 'cancelado', detalle: null, enviado_at: null },
@@ -373,7 +374,7 @@ test('sin teléfono', () => {
 test('el correo de prueba llega a la dirección indicada', () => {
   const cuenta = cuentaFalsa(LA_VISPERA);
   const respuesta = cuenta.pedir('prueba', { correo: 'dueno@ejemplo.com', config: CONFIG });
-  assert.deepEqual(respuesta, { ok: true, version: 1 });
+  assert.deepEqual(respuesta, { ok: true, version: 2 });
   assert.deepEqual(
     cuenta.correos.map((correo) => [correo.para, correo.nombre]),
     [['dueno@ejemplo.com', 'Veterinaria San Roque']]);
@@ -386,3 +387,66 @@ test('si la prueba no sale, lo informa', () => {
     cuenta.pedir('prueba', { correo: 'dueno@ejemplo.com', config: CONFIG }).error, 'interno');
 });
 
+
+// --- Copias de seguridad ---
+
+const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function respaldar(cuenta, nombre, bytes, cambios = {}) {
+  return cuenta.pedir('respaldo', {
+    nombre, contenido: Buffer.from(bytes).toString('base64'), sha256: sha256(bytes), ...cambios,
+  });
+}
+
+test('respaldo guarda el archivo en la carpeta y responde la versión 2', () => {
+  const cuenta = cuentaFalsa(LA_VISPERA);
+  const bytes = Buffer.from([0, 1, 2, 250, 255]);
+  const nombre = 'docvet-2027-03-11-1200-abc.zip';
+  assert.deepEqual(respaldar(cuenta, nombre, bytes), { ok: true, version: 2, archivo: nombre });
+  const archivos = cuenta.carpeta('Respaldos DocVet');
+  assert.equal(archivos.length, 1);
+  assert.equal(archivos[0].nombre, nombre);
+  assert.deepEqual(archivos[0].bytes, bytes);
+  assert.equal(archivos[0].tipo, 'application/zip');
+});
+
+test('respaldo crea la carpeta si no existe', () => {
+  const cuenta = cuentaFalsa(LA_VISPERA);
+  assert.deepEqual(cuenta.carpetas, []);
+  respaldar(cuenta, 'docvet-2027-03-11-1200-a.zip', 'uno');
+  respaldar(cuenta, 'docvet-2027-03-12-1200-a.zip', 'dos');
+  assert.deepEqual(cuenta.carpetas.map((c) => c.nombre), ['Respaldos DocVet']);
+  assert.equal(cuenta.carpeta('Respaldos DocVet').length, 2);
+});
+
+test('respaldo rechaza un hash distinto', () => {
+  const cuenta = cuentaFalsa(LA_VISPERA);
+  const respuesta = respaldar(cuenta, 'a.zip', 'uno', { sha256: sha256('otro') });
+  assert.deepEqual(respuesta, { ok: false, error: 'pedido', detalle: 'Hash distinto' });
+  assert.deepEqual(cuenta.carpetas, []);
+});
+
+test('respaldo deja solo las 30 más recientes y manda el resto a la papelera', () => {
+  const cuenta = cuentaFalsa(LA_VISPERA);
+  const nombre = (n) => `docvet-2027-01-${String(n).padStart(2, '0')}-0800-abc.zip`;
+  for (let n = 1; n <= 31; n++) respaldar(cuenta, nombre(n), `copia ${n}`);
+  cuenta.carpetas.push({ nombre: 'Otra', archivos: [{ nombre: 'a.zip', enPapelera: false }] });
+  const archivos = cuenta.carpeta('Respaldos DocVet');
+  assert.deepEqual(
+    archivos.filter((a) => a.enPapelera).map((a) => a.nombre), [nombre(1)]);
+  respaldar(cuenta, 'docvet-2027-02-01-0800-abc.zip', 'nueva'); // llega una más
+  assert.deepEqual(
+    archivos.filter((a) => a.enPapelera).map((a) => a.nombre), [nombre(1), nombre(2)]);
+  assert.equal(archivos.filter((a) => !a.enPapelera).length, 30);
+  assert.equal(cuenta.carpetas[1].archivos[0].enPapelera, false);
+});
+
+test('respaldo exige la clave', () => {
+  const cuenta = cuentaFalsa(LA_VISPERA);
+  const respuesta = cuenta.recibir(JSON.stringify({
+    clave_secreta: 'otra', accion: 'respaldo', nombre: 'a.zip',
+    contenido: Buffer.from('x').toString('base64'), sha256: sha256('x'),
+  }));
+  assert.deepEqual([respuesta.ok, respuesta.error], [false, 'clave']);
+  assert.deepEqual(cuenta.carpetas, []);
+});
