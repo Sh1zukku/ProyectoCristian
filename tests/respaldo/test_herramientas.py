@@ -44,11 +44,18 @@ def test_la_clave_va_por_pgpassword_y_no_en_los_argumentos(monkeypatch):
 
 def test_un_error_no_filtra_la_clave(monkeypatch):
     monkeypatch.setattr(
-        subprocess, "run", lambda a, **k: subprocess.CompletedProcess(a, 1, b"", b"FATAL: algo")
+        subprocess,
+        "run",
+        lambda a, **k: subprocess.CompletedProcess(a, 1, b"", b"FATAL: algo secreta"),
     )
     with pytest.raises(ErrorDeRespaldo) as e:
         HerramientasPg(Path("C:/pg")).ejecutar("pg_dump", "postgresql+psycopg://u:secreta@h/db", [])
     assert "secreta" not in str(e.value) and "FATAL: algo" in str(e.value)
+
+
+def test_version_con_bin_inexistente_da_error_de_respaldo(tmp_path):
+    with pytest.raises(ErrorDeRespaldo):
+        HerramientasPg(tmp_path / "nada").version()
 
 
 def test_herramientas_reales_responden(herramientas_pg):

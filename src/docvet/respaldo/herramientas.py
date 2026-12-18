@@ -46,37 +46,35 @@ class HerramientasPg:
             url.database or "",
             *argumentos,
         ]
-        entorno = {**os.environ, "PGPASSWORD": url.password or ""}
-        opciones = {}
-        if sys.platform == "win32":
-            opciones["creationflags"] = subprocess.CREATE_NO_WINDOW
-        try:
-            resultado = subprocess.run(
-                comando,
-                input=entrada,
-                capture_output=True,
-                env=entorno,
-                check=False,
-                **opciones,
-            )
-        except OSError as error:
-            raise ErrorDeRespaldo(f"No se pudo ejecutar {programa}: {error.strerror}") from error
-        if resultado.returncode != 0:
-            detalle = resultado.stderr.decode("utf-8", errors="replace").strip()[:500]
-            raise ErrorDeRespaldo(f"{programa} falló: {detalle}")
-        return resultado.stdout
+        return _correr(programa, comando, url.password, entrada)
 
     def version(self) -> str:
+        comando = [str(self.bin / _nombre("pg_dump")), "--version"]
+        return _correr("pg_dump", comando, None, None).decode("utf-8", errors="replace").strip()
+
+
+def _correr(programa: str, comando: list[str], clave: str | None, entrada: bytes | None) -> bytes:
+    """Ejecuta el programa; los fallos salen como ErrorDeRespaldo sin la clave."""
+    entorno = {**os.environ, "PGPASSWORD": clave or ""}
+    opciones = {}
+    if sys.platform == "win32":
+        opciones["creationflags"] = subprocess.CREATE_NO_WINDOW
+
+    def limpiar(texto: str) -> str:
+        return texto.replace(clave, "***") if clave else texto
+
+    try:
         resultado = subprocess.run(
-            [str(self.bin / _nombre("pg_dump")), "--version"],
-            capture_output=True,
-            check=False,
-            **({"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}),
+            comando, input=entrada, capture_output=True, env=entorno, check=False, **opciones
         )
-        if resultado.returncode != 0:
-            detalle = resultado.stderr.decode("utf-8", errors="replace").strip()[:500]
-            raise ErrorDeRespaldo(f"pg_dump falló: {detalle}")
-        return resultado.stdout.decode("utf-8", errors="replace").strip()
+    except OSError as error:
+        raise ErrorDeRespaldo(
+            limpiar(f"No se pudo ejecutar {programa}: {error.strerror or error}")
+        ) from error
+    if resultado.returncode != 0:
+        detalle = limpiar(resultado.stderr.decode("utf-8", errors="replace").strip())[:500]
+        raise ErrorDeRespaldo(f"{programa} falló: {detalle}")
+    return resultado.stdout
 
 
 def buscar_herramientas(
