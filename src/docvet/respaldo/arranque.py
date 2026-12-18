@@ -1,5 +1,6 @@
 """Prepara la base al abrir el ejecutable: la crea, o la actualiza con copia previa."""
 
+import contextlib
 import logging
 from collections.abc import Callable
 from datetime import datetime
@@ -58,7 +59,9 @@ def preparar_base(
         try:
             return _preparar(database_url, buscar, carpeta_respaldos, avisar, ahora)
         finally:
-            bloqueo.execute("SELECT pg_advisory_unlock(%s)", (_BLOQUEO_MIGRACION,))
+            # Si la conexión se cayó, cerrarla libera el bloqueo igual.
+            with contextlib.suppress(psycopg.Error):
+                bloqueo.execute("SELECT pg_advisory_unlock(%s)", (_BLOQUEO_MIGRACION,))
 
 
 def _estado_y_revision(database_url: str) -> tuple[EstadoBase, str | None]:
@@ -81,7 +84,13 @@ def _preparar(
     if estado is EstadoBase.NUEVA:
         raise ErrorDeArranque(MENSAJE_PROGRAMA_VIEJO)
     if estado is EstadoBase.VACIA:
-        actualizar_a_head(database_url)
+        try:
+            actualizar_a_head(database_url)
+        except Exception as error:
+            _log.exception("Falló la creación de las tablas")
+            raise ErrorDeArranque(
+                f"No se pudieron crear las tablas de la base de datos: {error}"
+            ) from error
     elif estado is EstadoBase.VIEJA:
         assert revision is not None
         avisar(MENSAJE_ACTUALIZAR)
@@ -92,7 +101,10 @@ def _preparar(
             raise ErrorDeArranque(
                 f"No se pudo hacer la copia antes de actualizar: {error}. La base no se modificó."
             ) from error
-        conservar_ultimas(carpeta_respaldos, f"{_PREFIJO}-", _COPIAS_A_CONSERVAR)
+        try:
+            conservar_ultimas(carpeta_respaldos, f"{_PREFIJO}-", _COPIAS_A_CONSERVAR)
+        except OSError as error:  # rotar es secundario: no impide abrir
+            _log.warning("No se pudieron borrar las copias viejas: %s", error)
         try:
             actualizar_a_head(database_url)
         except Exception as error:

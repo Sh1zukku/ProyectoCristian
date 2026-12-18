@@ -16,7 +16,7 @@ import psycopg
 from PySide6.QtCore import QCoreApplication, QLibraryInfo, QLocale, QTranslator
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
-from docvet.app import cargar_entorno
+from docvet.app import cargar_entorno, mensaje_sin_conexion
 from docvet.config import ENV_CONFIG_PATH, ConfigError, Settings, load_settings
 from docvet.correo.cliente import version_incluida
 from docvet.db.migraciones import estado_de_la_base, revision_del_programa
@@ -26,11 +26,6 @@ from docvet.respaldo.herramientas import buscar_herramientas
 from docvet.respaldo.restaurar import restaurar
 from docvet.ubicaciones import carpeta_configuracion, carpeta_respaldos_locales
 from docvet.ui.archivos import Temporales
-
-_MENSAJE_SIN_CONEXION = (
-    "No se pudo conectar a la base de datos. Revisá DOCVET_DATABASE_URL en el archivo .env "
-    "(o [database] url en config.toml) y que PostgreSQL esté funcionando."
-)
 
 
 @dataclass(frozen=True)
@@ -161,9 +156,10 @@ def main(argv: list[str] | None = None) -> int:
             return _verificar(carpeta)
         return _restaurar(carpeta, args.archivo, args.reemplazar)
     except (OperationalError, psycopg.OperationalError):
-        print(_MENSAJE_SIN_CONEXION)
+        print(mensaje_sin_conexion(carpeta))
     except (DocVetError, ConfigError, SQLAlchemyError, psycopg.Error, OSError) as error:
-        print(f"No se pudo restaurar: {error}")
+        accion = "verificar" if args.orden == "verificar" else "restaurar"
+        print(f"No se pudo {accion}: {error}")
     return 1
 
 

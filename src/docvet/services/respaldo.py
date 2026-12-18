@@ -6,7 +6,9 @@ recordatorios estén desactivados.
 """
 
 import logging
+import shutil
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -30,6 +32,8 @@ from docvet.ui.errores import mensaje_de_error
 
 INTERVALO = timedelta(hours=24)
 AVISAR_DESPUES_DE = timedelta(days=3)
+_PREFIJO_TEMPORAL = "docvet-respaldo-"
+_ABANDONADA_DESPUES_DE = 3600  # segundos
 
 logger = logging.getLogger("docvet")
 
@@ -86,6 +90,25 @@ def hay_que_avisar_respaldo(session: Session, ahora: datetime) -> bool:
     return ahora - (config.ultima_copia or config.created_at) > AVISAR_DESPUES_DE
 
 
+def barrer_copias_abandonadas(raiz: Path | None = None) -> None:
+    """Borra las carpetas de copia que quedaron de un cierre en medio de una copia.
+
+    Al cerrar DocVet el hilo de la copia muere sin limpiar; la copia no está cifrada.
+    """
+    raiz = raiz or Path(tempfile.gettempdir())
+    limite = time.time() - _ABANDONADA_DESPUES_DE
+    try:
+        candidatas = list(raiz.glob(f"{_PREFIJO_TEMPORAL}*"))
+    except OSError:
+        return
+    for carpeta in candidatas:
+        try:
+            if carpeta.is_dir() and carpeta.stat().st_mtime < limite:
+                shutil.rmtree(carpeta, ignore_errors=True)
+        except OSError:
+            continue
+
+
 def respaldar_en_drive(
     fabrica: Callable[[], Session],
     crear_script: Callable[[str, str], ScriptRemoto],
@@ -108,9 +131,10 @@ def respaldar_en_drive(
         if destino is None or not (forzar or corresponde_copiar(session, ahora)):
             return ResultadoRespaldo.NO_CORRESPONDE
 
+    barrer_copias_abandonadas()
     try:
-        # La copia se borra al salir, aunque falle o se cierre DocVet.
-        with tempfile.TemporaryDirectory(prefix="docvet-") as carpeta:
+        # La copia se borra al salir; si se cierra DocVet, la barre la próxima vez.
+        with tempfile.TemporaryDirectory(prefix=_PREFIJO_TEMPORAL) as carpeta:
             ruta = Path(carpeta) / "copia.zip"
             revision = generar(database_url, ruta)
             nombre = nombre_copia("docvet", ahora, revision)

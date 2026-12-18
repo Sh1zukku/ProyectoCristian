@@ -184,3 +184,17 @@ def test_manifiesto_es_inmutable():
     m = Manifiesto(1, TipoCopia.COMPLETA, "r", "v", datetime.now(UTC), 0)
     with pytest.raises(AttributeError):
         m.adjuntos = 1  # type: ignore[misc]
+
+
+def test_el_dump_temporal_queda_junto_al_destino(base_con_datos, herramientas_pg, tmp_path):
+    """Así una copia abandonada queda bajo la carpeta que se barre, no suelta en %TEMP%."""
+    carpetas: list[Path] = []
+
+    class Espia:
+        def ejecutar(self, programa, url, argumentos):
+            dump = Path(argumentos[argumentos.index("-f") + 1])
+            carpetas.append(dump.parent.parent)
+            return herramientas_pg.ejecutar(programa, url, argumentos)
+
+    generar_copia(base_con_datos.url, Espia(), tmp_path / "c.zip", TipoCopia.COMPLETA)
+    assert carpetas == [tmp_path]

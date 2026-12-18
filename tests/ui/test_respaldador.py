@@ -1,6 +1,6 @@
 """Cuándo se hace la copia en Drive y cómo avisa la ventana si falta."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from pytestqt.qtbot import QtBot
@@ -153,3 +153,25 @@ def test_la_ventana_pide_la_copia_forzada_por_el_contexto(
     ventana.conectar_respaldador(Respaldador(contexto, respaldo))
     contexto.respaldar_ahora()
     assert respaldo.llamadas == [True]
+
+
+def test_el_nombre_de_la_copia_usa_la_hora_local_con_zona(
+    qtbot: QtBot, contexto: ContextoApp, monkeypatch: pytest.MonkeyPatch
+):
+    local = datetime(2026, 12, 18, 9, 0, tzinfo=timezone(timedelta(hours=-3)))
+
+    class RelojFalso(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return local if tz is None else local.astimezone(tz)
+
+    recibidas: list[datetime] = []
+
+    def espia(*args, **_kwargs):
+        recibidas.append(args[4])
+        return ResultadoRespaldo.NO_CORRESPONDE
+
+    monkeypatch.setattr("docvet.ui.respaldador.datetime", RelojFalso)
+    monkeypatch.setattr("docvet.ui.respaldador.respaldar_en_drive", espia)
+    Respaldador(contexto)._respaldar_en_drive(False)
+    assert recibidas[0].utcoffset() == timedelta(hours=-3) and recibidas[0].hour == 9

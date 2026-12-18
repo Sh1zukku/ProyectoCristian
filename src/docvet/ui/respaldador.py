@@ -7,7 +7,7 @@ quien está usando la app: queda anotado y la ventana avisa si pasan días sin c
 
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -69,7 +69,7 @@ class Respaldador(QObject):
             ClienteScript,
             lambda: buscar_herramientas(settings.pg_bin),
             settings.database_url,
-            datetime.now(UTC),
+            datetime.now().astimezone(),  # hora local: es la del nombre del archivo
             forzar=forzar,
         )
 

@@ -56,7 +56,8 @@ def generar_copia(
     destino.parent.mkdir(parents=True, exist_ok=True)
     parcial = destino.with_suffix(".parcial")
     try:
-        with tempfile.TemporaryDirectory() as temporal:
+        # Junto al destino: si se corta el programa, queda bajo la carpeta que se barre.
+        with tempfile.TemporaryDirectory(dir=destino.parent, prefix="dump-") as temporal:
             dump = Path(temporal) / _DUMP
             manifiesto, csv = _volcar(database_url, herramientas, dump, tipo)
             with zipfile.ZipFile(parcial, "w", zipfile.ZIP_DEFLATED) as z:

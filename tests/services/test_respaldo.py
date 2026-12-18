@@ -1,3 +1,6 @@
+import os
+import tempfile
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -15,6 +18,7 @@ from docvet.respaldo.herramientas import HerramientasPg
 from docvet.services.respaldo import (
     ResultadoRespaldo,
     activar_respaldo,
+    barrer_copias_abandonadas,
     corresponde_copiar,
     destino_del_respaldo,
     hay_que_avisar_respaldo,
@@ -337,3 +341,44 @@ def test_copia_real_de_punta_a_punta(
     manifiesto = leer_manifiesto(archivo)
     assert manifiesto.tipo is TipoCopia.SIN_ADJUNTOS
     assert nombre == f"docvet-2026-12-18-1000-{manifiesto.revision}.zip"
+
+
+# --- Copias abandonadas en %TEMP% ---
+
+
+def _carpeta_con_antiguedad(raiz: Path, nombre: str, horas: float) -> Path:
+    carpeta = raiz / nombre
+    carpeta.mkdir()
+    (carpeta / "copia.zip").write_bytes(b"x")
+    viejo = time.time() - horas * 3600
+    os.utime(carpeta, (viejo, viejo))
+    return carpeta
+
+
+def test_barre_las_carpetas_de_copia_abandonadas(tmp_path: Path) -> None:
+    vieja = _carpeta_con_antiguedad(tmp_path, "docvet-respaldo-vieja", 2)
+    reciente = _carpeta_con_antiguedad(tmp_path, "docvet-respaldo-reciente", 0.1)
+    ajena = _carpeta_con_antiguedad(tmp_path, "otra-cosa", 5)
+    barrer_copias_abandonadas(tmp_path)
+    assert not vieja.exists()
+    assert reciente.exists() and ajena.exists()
+
+
+def test_respaldar_barra_las_abandonadas_y_usa_el_prefijo(
+    fabrica: Callable[[], Session],
+    google: GoogleEnMemoria,
+    con_script: ConfigRecordatorios,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    vieja = _carpeta_con_antiguedad(tmp_path, "docvet-respaldo-vieja", 3)
+    carpetas: list[Path] = []
+
+    def generar(url: str, destino: Path) -> str:
+        carpetas.append(destino.parent)
+        return _falso(url, destino)
+
+    assert _respaldar(fabrica, google, forzar=True, generar=generar) is ResultadoRespaldo.HECHA
+    assert not vieja.exists()
+    assert carpetas[0].name.startswith("docvet-respaldo-") and carpetas[0].parent == tmp_path

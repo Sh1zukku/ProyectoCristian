@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
+import psycopg
 import pytest
 from alembic import command
 from sqlalchemy import create_engine, text
@@ -166,3 +167,50 @@ def test_otro_arranque_espera_el_bloqueo(base_vacia_url, tmp_path):
         con.execute("SELECT pg_advisory_unlock(%s)", (_BLOQUEO_MIGRACION,))
     hilo.join(30)
     assert resultado == [EstadoBase.VACIA]
+
+
+def test_si_rotar_las_copias_falla_igual_migra(
+    base_vieja_url, herramientas_pg, tmp_path, monkeypatch, caplog
+):
+    def sin_permiso(*_args):
+        raise PermissionError("sin permiso para borrar")
+
+    monkeypatch.setattr("docvet.respaldo.arranque.conservar_ultimas", sin_permiso)
+    preparar_base(
+        base_vieja_url, lambda: herramientas_pg, tmp_path, avisar=lambda _: None, ahora=AHORA
+    )
+    assert _estado(base_vieja_url)[0] is EstadoBase.AL_DIA
+    assert "sin permiso para borrar" in caplog.text
+
+
+def test_si_migrar_una_base_vacia_falla_lo_explica(base_vacia_url, tmp_path, monkeypatch):
+    def falla(_url):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("docvet.respaldo.arranque.actualizar_a_head", falla)
+    with pytest.raises(ErrorDeArranque, match="No se pudieron crear las tablas") as info:
+        preparar_base(base_vacia_url, _no_llamar, tmp_path, avisar=lambda _: None, ahora=AHORA)
+    assert "boom" in str(info.value)
+
+
+def test_si_la_conexion_del_bloqueo_se_cae_se_ve_el_error_de_arranque(
+    base_vieja_url, tmp_path, monkeypatch
+):
+    def sin_herramientas():
+        raise ErrorDeRespaldo("No se encontraron las herramientas")
+
+    def cae_la_conexion(*_args, **_kwargs):
+        raise psycopg.OperationalError("conexión perdida")
+
+    original = psycopg.Connection.execute
+
+    def execute(self, query, *args, **kwargs):
+        if "pg_advisory_unlock" in str(query):
+            return cae_la_conexion()
+        return original(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.Connection, "execute", execute)
+    with pytest.raises(ErrorDeArranque, match="no se modificó"):
+        preparar_base(
+            base_vieja_url, sin_herramientas, tmp_path, avisar=lambda _: None, ahora=AHORA
+        )

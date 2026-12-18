@@ -128,3 +128,33 @@ def test_main_restaurar_con_base_inalcanzable_sale_con_1_sin_traceback(
     monkeypatch.setattr(admin, "buscar_herramientas", lambda configurado: herramientas_pg)
     assert main(["restaurar", str(copia)]) == 1
     assert "base de datos" in capsys.readouterr().out.lower()
+
+
+def test_main_sin_conexion_nombra_la_ubicacion_del_archivo(
+    capsys, monkeypatch, entorno_de_admin, herramientas_pg, tmp_path, base_con_datos
+):
+    copia = tmp_path / "copia.zip"
+    generar_copia(base_con_datos.url, herramientas_pg, copia, TipoCopia.COMPLETA)
+    monkeypatch.setenv("DOCVET_DATABASE_URL", "postgresql+psycopg://x:y@localhost:1/nada")
+    monkeypatch.setenv("DOCVET_CONFIG", str(tmp_path / "no-existe.toml"))
+    monkeypatch.setattr(admin, "buscar_herramientas", lambda configurado: herramientas_pg)
+    assert main(["restaurar", str(copia)]) == 1
+    assert str(tmp_path / ".env") in capsys.readouterr().out
+
+
+def test_main_verificar_con_error_no_dice_restaurar(capsys, monkeypatch, entorno_de_admin):
+    def falla(_carpeta):
+        raise OSError("disco roto")
+
+    monkeypatch.setattr(admin, "_verificar", falla)
+    assert main(["verificar"]) == 1
+    salida = capsys.readouterr().out
+    assert "disco roto" in salida and "restaurar" not in salida
+
+
+def test_main_restaurar_con_error_dice_que_no_se_pudo_restaurar(
+    capsys, monkeypatch, entorno_de_admin, tmp_path
+):
+    monkeypatch.setattr(admin, "_restaurar", lambda *_: (_ for _ in ()).throw(OSError("x")))
+    assert main(["restaurar", str(tmp_path / "x.zip")]) == 1
+    assert "No se pudo restaurar: x" in capsys.readouterr().out

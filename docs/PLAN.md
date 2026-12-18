@@ -214,9 +214,9 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
 8. ✅ **Empaquetado, instalación y copia de seguridad** (completado 2026-12-18): ejecutable con PyInstaller, migraciones al abrir, copia diaria a Drive y restauración. Diseño en `docs/superpowers/specs/2026-12-18-fase-8-empaquetado-design.md`, plan en `docs/superpowers/plans/2026-12-18-fase-8-empaquetado.md`; instalación, actualización y restauración en el README.
    - **Pendiente, con la PC y la cuenta reales:**
      - Instalar en la veterinaria.
-     - Probar la copia en Drive con el tamaño real de los datos.
+     - Probar la copia en Drive con el tamaño real de los datos y con un archivo cercano a 20 MB (el límite de `doPost` del script no está documentado).
      - Probar una restauración completa.
-     - Ejecutar una vez el camino principal de `pg_restore` con herramientas y servidor de la misma versión (en desarrollo solo corre el camino alternativo, por la diferencia 19/16).
+     - Ejecutar una vez de punta a punta el camino principal de `pg_restore` con herramientas y servidor de la misma versión (en desarrollo solo corrió el alternativo, por la diferencia 19/16).
      - Mirar en pantalla el asistente de primer arranque y el aviso de actualización del ejecutable.
    - Piezas:
      - `docvet/respaldo/` (archivo de copia, herramientas de PostgreSQL, arranque con migración y restauración), `services/respaldo.py`, `ui/respaldador.py` y `ui/respaldo.py` (sección en Recordatorios y copia).
