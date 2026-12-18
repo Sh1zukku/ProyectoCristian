@@ -66,19 +66,10 @@ def vacuna(
 
 
 @pytest.fixture
-def google() -> GoogleEnMemoria:
-    return GoogleEnMemoria()
-
-
-@pytest.fixture
-def comunicar(db_session: Session, google: GoogleEnMemoria) -> Callable[..., Resumen]:
+def comunicar(
+    db_session: Session, google: GoogleEnMemoria, fabrica: Callable[[], Session]
+) -> Callable[..., Resumen]:
     """Sincroniza con sesiones propias sobre la conexión del test."""
-    conexion = db_session.connection()
-
-    def fabrica() -> Session:
-        return Session(
-            bind=conexion, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
 
     def _comunicar(hoy: date = HOY) -> Resumen:
         db_session.commit()

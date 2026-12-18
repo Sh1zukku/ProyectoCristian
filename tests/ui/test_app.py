@@ -44,9 +44,9 @@ def test_verificar_base_sin_conexion(test_database_url: str, tmp_path: Path):
         otro.dispose()
 
 
-@pytest.mark.parametrize("tabla", ["usuario", "recordatorio"])
+@pytest.mark.parametrize("tabla", ["usuario", "config_respaldo"])
 def test_verificar_base_sin_tablas(engine: Engine, tabla: str, tmp_path: Path):
-    # Sin «recordatorio», la base es de una versión anterior y falta migrarla.
+    # Sin «config_respaldo», la base es de una versión anterior y falta migrarla.
     with engine.connect() as conexion:
         transaccion = conexion.begin()
         conexion.execute(text(f"ALTER TABLE {tabla} RENAME TO otra"))

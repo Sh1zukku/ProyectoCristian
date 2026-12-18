@@ -13,6 +13,7 @@ from docvet.services.clientes import crear_cliente
 from docvet.services.esquemas import DatosCliente, DatosPaciente, NuevoUsuario
 from docvet.services.pacientes import crear_paciente
 from docvet.services.usuarios import asignar_permisos, crear_usuario
+from tests.google_en_memoria import GoogleEnMemoria
 
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
@@ -71,3 +72,21 @@ FIRULAIS = DatosPaciente(
 @pytest.fixture
 def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
     return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
+
+
+@pytest.fixture
+def fabrica(db_session: Session) -> Callable[[], Session]:
+    """Sesiones propias sobre la conexión del test, como las que abre la app."""
+    conexion = db_session.connection()
+
+    def abrir() -> Session:
+        return Session(
+            bind=conexion, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+
+    return abrir
+
+
+@pytest.fixture
+def google() -> GoogleEnMemoria:
+    return GoogleEnMemoria()

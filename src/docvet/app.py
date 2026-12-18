@@ -71,7 +71,7 @@ def verificar_base(conectable: Engine | Connection, carpeta: Path) -> None:
 
 def _verificar_tablas(conexion: Connection) -> None:
     # La segunda es la más nueva: sin ella, falta aplicar las últimas migraciones.
-    if not all(inspect(conexion).has_table(tabla) for tabla in ("usuario", "recordatorio")):
+    if not all(inspect(conexion).has_table(tabla) for tabla in ("usuario", "config_respaldo")):
         raise ErrorDeArranque(MENSAJE_SIN_TABLAS)
 
 
