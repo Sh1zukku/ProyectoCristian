@@ -11,8 +11,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
+from docvet import app as modulo_app
 from docvet.app import (
     ErrorDeArranque,
+    abrir_contexto,
     cargar_entorno,
     crear_excepthook,
     hay_que_hacer_primer_arranque,
@@ -20,6 +22,7 @@ from docvet.app import (
     mensaje_sin_conexion,
     verificar_base,
 )
+from docvet.config import Settings
 from docvet.db.sesion import crear_engine
 from docvet.models.usuario import Usuario
 from docvet.ui.contexto import ContextoApp
@@ -137,3 +140,36 @@ def test_los_botones_de_qt_salen_en_castellano(qapp: QApplication):
     finally:
         qapp.removeTranslator(traductor)
         traductor.deleteLater()
+
+
+def _settings(url: str) -> Settings:
+    return Settings(database_url=url)
+
+
+def test_en_desarrollo_no_se_prepara_la_base(
+    test_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def no_debe_llamarse(*_args, **_kwargs):
+        raise AssertionError("en desarrollo no se prepara la base")
+
+    monkeypatch.setattr(modulo_app, "preparar_base", no_debe_llamarse)
+    contexto = abrir_contexto(
+        _settings(test_database_url), AvisosFalsos(), object(), tmp_path, empaquetado=False
+    )
+    assert contexto.settings.database_url == test_database_url
+
+
+def test_empaquetado_prepara_la_base_antes_de_verificarla(
+    test_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    pasos: list[str] = []
+    monkeypatch.setattr(modulo_app, "preparar_base", lambda *a, **k: pasos.append("preparar"))
+    original = modulo_app.verificar_base
+    monkeypatch.setattr(
+        modulo_app, "verificar_base", lambda *a, **k: (pasos.append("verificar"), original(*a, **k))
+    )
+    monkeypatch.setattr(modulo_app, "carpeta_respaldos_locales", lambda: tmp_path / "respaldos")
+    abrir_contexto(
+        _settings(test_database_url), AvisosFalsos(), object(), tmp_path, empaquetado=True
+    )
+    assert pasos == ["preparar", "verificar"]

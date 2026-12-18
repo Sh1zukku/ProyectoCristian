@@ -20,7 +20,7 @@ from docvet.models.cliente import Cliente
 from docvet.models.estudios import EstudioAdjunto
 from docvet.models.usuario import Usuario
 from docvet.respaldo import restaurar as modulo_restaurar
-from docvet.respaldo.archivo import TipoCopia, generar_copia, leer_manifiesto
+from docvet.respaldo.archivo import TipoCopia, generar_copia, leer_manifiesto, ruta_libre
 from docvet.respaldo.restaurar import restaurar
 from docvet.services.adjuntos import agregar_adjunto, leer_contenido_adjunto
 from docvet.services.autenticacion import crear_propietario_inicial
@@ -247,12 +247,12 @@ def test_si_falla_despues_de_vaciar_avisa_donde_esta_la_copia_previa(
 
 def test_un_reintento_en_el_mismo_minuto_no_pisa_la_copia_previa(tmp_path):
     ruta = tmp_path / "antes-de-restaurar-2026-12-18-1030-abc.zip"
-    assert modulo_restaurar._ruta_libre(ruta) == ruta
+    assert ruta_libre(ruta) == ruta
     ruta.write_bytes(b"1")
-    segunda = modulo_restaurar._ruta_libre(ruta)
+    segunda = ruta_libre(ruta)
     assert segunda.name == "antes-de-restaurar-2026-12-18-1030-abc-2.zip"
     segunda.write_bytes(b"2")
-    assert modulo_restaurar._ruta_libre(ruta).name.endswith("-abc-3.zip")
+    assert ruta_libre(ruta).name.endswith("-abc-3.zip")
 
 
 class _FalsasHerramientas:

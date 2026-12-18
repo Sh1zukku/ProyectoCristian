@@ -10,9 +10,11 @@ import logging
 import os
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 
+import psycopg
 from dotenv import load_dotenv
 from PySide6.QtCore import QLibraryInfo, QLocale, QStandardPaths, QTranslator
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
@@ -21,9 +23,12 @@ from sqlalchemy.exc import OperationalError
 
 from docvet.config import ENV_CONFIG_PATH, ConfigError, Settings, load_settings
 from docvet.db.sesion import crear_engine, crear_fabrica_de_sesiones
+from docvet.errores import ErrorDeArranque
 from docvet.models.usuario import Usuario
+from docvet.respaldo.arranque import preparar_base
+from docvet.respaldo.herramientas import buscar_herramientas
 from docvet.services.autenticacion import hay_usuarios
-from docvet.ubicaciones import carpeta_configuracion
+from docvet.ubicaciones import carpeta_configuracion, carpeta_respaldos_locales, empaquetado
 from docvet.ui.archivos import Archivos, ArchivosQt
 from docvet.ui.avisos import Avisos, AvisosQt
 from docvet.ui.contexto import ContextoApp
@@ -46,10 +51,6 @@ def mensaje_sin_conexion(carpeta: Path) -> str:
 MENSAJE_SIN_TABLAS = (
     "La base de datos no tiene todas las tablas de DocVet. Ejecutá: uv run alembic upgrade head"
 )
-
-
-class ErrorDeArranque(Exception):
-    """La app no puede arrancar; el mensaje está listo para mostrar."""
 
 
 def cargar_entorno(carpeta: Path) -> None:
@@ -86,6 +87,29 @@ def preparar_contexto(
         archivos=archivos,
         ejecutor=EjecutorHilo(),
     )
+
+
+def abrir_contexto(
+    settings: Settings,
+    avisos: Avisos,
+    archivos: Archivos,
+    carpeta: Path,
+    *,
+    empaquetado: bool,
+) -> ContextoApp:
+    """Solo el ejecutable prepara la base; en desarrollo se usa Alembic a mano."""
+    if empaquetado:
+        try:
+            preparar_base(
+                settings.database_url,
+                lambda: buscar_herramientas(settings.pg_bin),
+                carpeta_respaldos_locales(),
+                avisar=lambda texto: avisos.informar(None, texto),
+                ahora=datetime.now().astimezone(),
+            )
+        except (OperationalError, psycopg.OperationalError) as error:
+            raise ErrorDeArranque(mensaje_sin_conexion(carpeta)) from error
+    return preparar_contexto(settings, avisos, archivos, carpeta)
 
 
 def instalar_traduccion(app: QApplication) -> bool:
@@ -159,7 +183,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         ruta_config = None if ENV_CONFIG_PATH in os.environ else carpeta / "config.toml"
-        contexto = preparar_contexto(load_settings(ruta_config), avisos, ArchivosQt(), carpeta)
+        contexto = abrir_contexto(
+            load_settings(ruta_config), avisos, ArchivosQt(), carpeta, empaquetado=empaquetado()
+        )
     except (ConfigError, ErrorDeArranque) as error:
         QMessageBox.critical(None, "DocVet", str(error))
         return 1

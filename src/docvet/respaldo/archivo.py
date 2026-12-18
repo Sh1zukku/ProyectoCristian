@@ -173,6 +173,15 @@ def nombre_copia(tipo_nombre: str, ahora: datetime, revision: str) -> str:
     return f"{tipo_nombre}-{ahora:%Y-%m-%d-%H%M}-{revision}.zip"
 
 
+def ruta_libre(ruta: Path) -> Path:
+    """Nunca pisa una copia previa: si el nombre existe, agrega un contador."""
+    candidata, n = ruta, 1
+    while candidata.exists():
+        n += 1
+        candidata = ruta.with_name(f"{ruta.stem}-{n}{ruta.suffix}")
+    return candidata
+
+
 def conservar_ultimas(carpeta: Path, prefijo: str, cantidad: int) -> list[Path]:
     copias = sorted(carpeta.glob(f"{prefijo}*.zip"), key=lambda p: p.name)
     sobrantes = copias[:-cantidad] if cantidad > 0 else copias

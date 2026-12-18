@@ -24,6 +24,7 @@ from docvet.respaldo.archivo import (
     generar_copia,
     leer_manifiesto,
     nombre_copia,
+    ruta_libre,
     url_libpq,
 )
 from docvet.respaldo.herramientas import HerramientasPg
@@ -54,7 +55,7 @@ def restaurar(
     if not _esta_vacia(database_url):
         if not reemplazar:
             raise ErrorDeRespaldo("La base ya tiene datos. Para pisarlos, agregá --reemplazar.")
-        previa = _ruta_libre(
+        previa = ruta_libre(
             carpeta_respaldos
             / nombre_copia("antes-de-restaurar", ahora, _revision_de_la_base(database_url))
         )
@@ -85,15 +86,6 @@ def _validar_archivo(archivo: Path, manifiesto: Manifiesto) -> bytes | None:
             return z.read(_CSV)
     except (OSError, zipfile.BadZipFile) as error:
         raise ErrorDeRespaldo("El archivo no es una copia de DocVet.") from error
-
-
-def _ruta_libre(ruta: Path) -> Path:
-    """Nunca pisa una copia previa: si el nombre existe, agrega un contador."""
-    candidata, n = ruta, 1
-    while candidata.exists():
-        n += 1
-        candidata = ruta.with_name(f"{ruta.stem}-{n}{ruta.suffix}")
-    return candidata
 
 
 def _aplicar(

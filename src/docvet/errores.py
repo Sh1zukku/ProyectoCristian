@@ -55,3 +55,7 @@ class ErrorDeCorreo(DocVetError):
 
 class ErrorDeRespaldo(DocVetError):
     """Falló una copia de seguridad o su restauración. El mensaje nunca lleva la contraseña."""
+
+
+class ErrorDeArranque(Exception):
+    """La app no puede arrancar; el mensaje está listo para mostrar."""
