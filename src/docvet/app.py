@@ -35,6 +35,7 @@ from docvet.ui.contexto import ContextoApp
 from docvet.ui.errores import MENSAJE_INESPERADO
 from docvet.ui.login import LoginDialogo
 from docvet.ui.primer_arranque import PrimerArranqueDialogo
+from docvet.ui.respaldador import Respaldador
 from docvet.ui.segundo_plano import EjecutorHilo
 from docvet.ui.sincronizador import Sincronizador
 from docvet.ui.ventana_principal import VentanaPrincipal
@@ -204,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     ventana = VentanaPrincipal(contexto, pedir_login=pedir_login, al_quedar_vacio=al_quedar_vacio)
     sincronizador = Sincronizador(contexto)
     ventana.conectar(sincronizador)
+    respaldador = Respaldador(contexto)
+    ventana.conectar_respaldador(respaldador)
 
     usuario: Usuario | None = None
     if hay_que_hacer_primer_arranque(contexto):
@@ -218,8 +221,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     ventana.abrir(usuario)
     sincronizador.iniciar()
+    respaldador.iniciar()
     try:
         return app.exec()
     finally:
+        respaldador.cerrar()
         sincronizador.cerrar()  # si se salió desde el login, sin cerrar la ventana
         contexto.temporales.limpiar()

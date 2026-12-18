@@ -43,6 +43,8 @@ class SesionUsuario(QWidget):
     recordatorios_actualizados = Signal()
     # Terminó una comunicación con Google, haya traído algo nuevo o no.
     comunicado = Signal()
+    # Terminó un intento de copia de seguridad en Drive: la sección muestra cómo salió.
+    respaldo_actualizado = Signal()
     # La sesión se cerró: la ventana principal saca su pestaña.
     terminada = Signal()
 
