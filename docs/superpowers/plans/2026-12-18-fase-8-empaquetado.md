@@ -76,21 +76,26 @@
 def test_en_desarrollo_la_configuracion_es_la_carpeta_actual(tmp_path):
     assert carpeta_configuracion({}, frozen=False, cwd=tmp_path) == tmp_path
 
+
 def test_empaquetado_la_configuracion_va_en_programdata(tmp_path):
     env = {"PROGRAMDATA": str(tmp_path)}
     assert carpeta_configuracion(env, frozen=True, cwd=Path("C:/otra")) == tmp_path / "DocVet"
     assert carpeta_respaldos_locales(env) == tmp_path / "DocVet" / "respaldos"
 
+
 def test_sin_programdata_usa_la_ruta_de_windows():
     assert carpeta_instalacion({}) == Path(r"C:\ProgramData") / "DocVet"
+
 
 def test_recursos_empaquetados_salen_de_meipass(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     assert carpeta_recursos() == tmp_path
 
+
 def test_recursos_en_desarrollo_son_la_raiz_del_repo():
     assert (carpeta_recursos() / "migrations" / "env.py").is_file()
+
 
 # tests/unit/test_config.py
 def test_lee_la_carpeta_de_herramientas_de_postgres(tmp_path):
@@ -98,9 +103,11 @@ def test_lee_la_carpeta_de_herramientas_de_postgres(tmp_path):
     s = load_settings(tmp_path / "config.toml", {"DOCVET_DATABASE_URL": "postgresql+psycopg://x"})
     assert s.pg_bin == Path("C:/PG/17/bin")
 
+
 def test_sin_seccion_respaldo_pg_bin_es_none(tmp_path):
     s = load_settings(tmp_path / "no.toml", {"DOCVET_DATABASE_URL": "postgresql+psycopg://x"})
     assert s.pg_bin is None
+
 
 # tests/ui/test_app.py
 def test_el_mensaje_sin_conexion_nombra_la_carpeta(tmp_path):
@@ -139,14 +146,17 @@ def test_base_sin_tablas_esta_vacia(base_aparte):
     with base_aparte.connect() as c:
         assert estado_de_la_base(c) is EstadoBase.VACIA
 
+
 def test_base_migrada_esta_al_dia(engine):
     with engine.connect() as c:
         assert estado_de_la_base(c) is EstadoBase.AL_DIA
+
 
 def test_base_en_una_revision_anterior_esta_vieja(base_aparte, url_aparte):
     command.upgrade(configuracion_alembic(url_aparte), "70a10077b74c")
     with base_aparte.connect() as c:
         assert estado_de_la_base(c) is EstadoBase.VIEJA
+
 
 def test_revision_desconocida_es_nueva(base_aparte, url_aparte):
     command.upgrade(configuracion_alembic(url_aparte), "head")
@@ -154,6 +164,7 @@ def test_revision_desconocida_es_nueva(base_aparte, url_aparte):
         c.execute(text("UPDATE alembic_version SET version_num = 'ffffffffffff'"))
     with base_aparte.connect() as c:
         assert estado_de_la_base(c) is EstadoBase.NUEVA
+
 
 def test_empaquetado_encuentra_las_migraciones_en_meipass(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
@@ -206,33 +217,42 @@ def test_elige_la_version_mas_alta(tmp_path):
         (tmp_path / version / "bin" / "pg_dump.exe").touch()
     assert buscar_herramientas(None, tmp_path).bin == tmp_path / "17" / "bin"
 
+
 def test_bin_configurado_inexistente_da_mensaje_claro(tmp_path):
     with pytest.raises(ErrorDeRespaldo, match=r"\[respaldo\] bin"):
         buscar_herramientas(tmp_path / "nada", tmp_path)
+
 
 def test_sin_postgres_instalado_lo_dice(tmp_path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda _: None)
     with pytest.raises(ErrorDeRespaldo, match="Instalá PostgreSQL"):
         buscar_herramientas(None, tmp_path)
 
+
 def test_la_clave_va_por_pgpassword_y_no_en_los_argumentos(monkeypatch):
     visto = {}
+
     def falso(args, **kw):
         visto.update(args=args, env=kw["env"])
         return subprocess.CompletedProcess(args, 0, b"ok", b"")
+
     monkeypatch.setattr(subprocess, "run", falso)
     HerramientasPg(Path("C:/pg")).ejecutar(
-        "pg_dump", "postgresql+psycopg://u:secreta@h:5433/db", ["--version"])
+        "pg_dump", "postgresql+psycopg://u:secreta@h:5433/db", ["--version"]
+    )
     assert "secreta" not in " ".join(map(str, visto["args"]))
     assert visto["env"]["PGPASSWORD"] == "secreta"
     assert ["-h", "h", "-p", "5433", "-U", "u", "-d", "db"] == visto["args"][1:9]
 
+
 def test_un_error_no_filtra_la_clave(monkeypatch):
-    monkeypatch.setattr(subprocess, "run",
-        lambda a, **k: subprocess.CompletedProcess(a, 1, b"", b"FATAL: algo"))
+    monkeypatch.setattr(
+        subprocess, "run", lambda a, **k: subprocess.CompletedProcess(a, 1, b"", b"FATAL: algo")
+    )
     with pytest.raises(ErrorDeRespaldo) as e:
         HerramientasPg(Path("C:/pg")).ejecutar("pg_dump", "postgresql+psycopg://u:secreta@h/db", [])
     assert "secreta" not in str(e.value) and "FATAL: algo" in str(e.value)
+
 
 def test_herramientas_reales_responden(herramientas_pg):
     assert "pg_dump" in herramientas_pg.version()
@@ -267,7 +287,9 @@ def test_herramientas_reales_responden(herramientas_pg):
 
 ```python
 def test_copia_sin_adjuntos_no_trae_el_contenido(base_con_datos, herramientas_pg, tmp_path):
-    m = generar_copia(base_con_datos.url, herramientas_pg, tmp_path / "c.zip", TipoCopia.SIN_ADJUNTOS)
+    m = generar_copia(
+        base_con_datos.url, herramientas_pg, tmp_path / "c.zip", TipoCopia.SIN_ADJUNTOS
+    )
     with zipfile.ZipFile(tmp_path / "c.zip") as z:
         assert set(z.namelist()) == {"docvet.dump", "estudio_adjunto.csv", "manifiesto.json"}
         csv_texto = z.read("estudio_adjunto.csv").decode()
@@ -275,10 +297,12 @@ def test_copia_sin_adjuntos_no_trae_el_contenido(base_con_datos, herramientas_pg
         assert CONTENIDO_DE_PRUEBA not in z.read("docvet.dump")
     assert m.adjuntos == 2 and m.revision == revision_del_programa()
 
+
 def test_copia_completa_trae_el_contenido(base_con_datos, herramientas_pg, tmp_path):
     generar_copia(base_con_datos.url, herramientas_pg, tmp_path / "c.zip", TipoCopia.COMPLETA)
     with zipfile.ZipFile(tmp_path / "c.zip") as z:
         assert "estudio_adjunto.csv" not in z.namelist()
+
 
 def test_copia_y_csv_usan_el_mismo_snapshot(base_con_datos, herramientas_pg, tmp_path, monkeypatch):
     # Mientras corre pg_dump, otra conexión agrega un estudio con su adjunto y confirma:
@@ -286,11 +310,13 @@ def test_copia_y_csv_usan_el_mismo_snapshot(base_con_datos, herramientas_pg, tmp
     ...  # envolver HerramientasPg.ejecutar para insertar antes de delegar
     assert m.adjuntos == 2
 
+
 def test_leer_manifiesto_rechaza_un_zip_ajeno(tmp_path):
     with zipfile.ZipFile(tmp_path / "x.zip", "w") as z:
         z.writestr("hola.txt", "x")
     with pytest.raises(ErrorDeRespaldo, match="no es una copia"):
         leer_manifiesto(tmp_path / "x.zip")
+
 
 def test_conservar_ultimas(tmp_path):
     for dia in range(1, 8):
@@ -469,12 +495,18 @@ En `tests/ui/test_app.py`: `test_en_desarrollo_no_se_prepara_la_base` monkeypatc
   - **Python:**
 
 ```python
-def test_respaldar_envia_base64_y_hash(servidor_falso): ...  # el cuerpo trae accion, nombre, contenido, sha256
+def test_respaldar_envia_base64_y_hash(
+    servidor_falso,
+): ...  # el cuerpo trae accion, nombre, contenido, sha256
 def test_script_v1_se_lee_como_desactualizado(servidor_falso):
     servidor_falso.responder({"ok": False, "error": "pedido", "detalle": "Acción desconocida"})
-    with pytest.raises(ScriptDesactualizado): cliente.respaldar("a.zip", b"x")
+    with pytest.raises(ScriptDesactualizado):
+        cliente.respaldar("a.zip", b"x")
+
+
 def test_copia_de_mas_de_20mb_no_se_envia(servidor_falso):
-    with pytest.raises(CopiaDemasiadoGrande): cliente.respaldar("a.zip", b"x" * (16 * 1024 * 1024))
+    with pytest.raises(CopiaDemasiadoGrande):
+        cliente.respaldar("a.zip", b"x" * (16 * 1024 * 1024))
     assert servidor_falso.pedidos == []
 ```
 
