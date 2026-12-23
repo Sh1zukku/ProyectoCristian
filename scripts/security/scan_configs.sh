@@ -3,6 +3,8 @@
 # Usage: bash scan_configs.sh [project_root]
 
 set -euo pipefail
+# grep -P only works in a UTF-8 (or unibyte) locale
+export LC_ALL=C.UTF-8
 
 PROJECT_ROOT="${1:-.}"
 FINDING_COUNT=0
@@ -238,11 +240,16 @@ fi
 echo -e "\n${CYAN}── Security Headers & CORS ──${NC}"
 
 # Wide-open CORS
-grep -rnP "Access-Control-Allow-Origin.*\*|cors\(\s*\)|origin:\s*(?:true|\*|['\"]?\*)" \
-    "$PROJECT_ROOT" --include="*.js" --include="*.ts" --include="*.py" \
-    --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=vendor 2>/dev/null | head -10 | while IFS= read -r line; do
-    finding "HIGH" "CORS" "$(echo "$line" | cut -d: -f1)" "Unrestricted CORS — allows any origin"
-done
+# The loop reads from a here-string, not a pipe: a "| while" runs in a subshell
+# and its findings would never reach FINDING_COUNT. grep runs from inside the
+# project so paths are relative ("C:/..." would break the "file:line" parsing).
+cors_results=$(cd "$PROJECT_ROOT" && grep -rnP "Access-Control-Allow-Origin.*\*|cors\(\s*\)|origin:\s*(?:true|\*|['\"]?\*)" \
+    --include="*.js" --include="*.ts" --include="*.py" \
+    --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=vendor -- . 2>/dev/null | head -10 || true)
+while IFS=: read -r file _; do
+    [ -n "$file" ] || continue
+    finding "HIGH" "CORS" "$file" "Unrestricted CORS — allows any origin"
+done <<< "$cors_results"
 
 # ═══════════════════════════════════════════════
 # SUMMARY

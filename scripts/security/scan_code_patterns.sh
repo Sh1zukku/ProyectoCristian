@@ -3,6 +3,8 @@
 # Usage: bash scan_code_patterns.sh [project_root]
 
 set -euo pipefail
+# grep -P only works in a UTF-8 (or unibyte) locale
+export LC_ALL=C.UTF-8
 
 PROJECT_ROOT="${1:-.}"
 FINDING_COUNT=0

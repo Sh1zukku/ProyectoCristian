@@ -4,11 +4,15 @@
 #
 # This script scans for hidden instructions, invisible characters, encoded payloads,
 # and other content designed to manipulate AI coding agents that read the codebase.
+# Exit status: 0 = no findings, 1 = findings, 2 = a search failed (results may be incomplete)
 
 set -euo pipefail
+# grep -P only works in a UTF-8 (or unibyte) locale
+export LC_ALL=C.UTF-8
 
 PROJECT_ROOT="${1:-.}"
 FINDING_COUNT=0
+SCAN_ERRORS=0
 
 RED='\033[0;31m'
 YELLOW='\033[0;33m'
@@ -17,7 +21,44 @@ CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m'
 
-EXCLUDE="--exclude-dir=.git --exclude-dir=node_modules --exclude-dir=vendor --exclude-dir=__pycache__ --exclude-dir=.venv --exclude-dir=venv --exclude-dir=dist --exclude-dir=build --exclude-dir=target"
+EXCLUDED_DIRS=(.git node_modules vendor __pycache__ .venv venv dist build target)
+EXCLUDE=()
+FIND_PRUNE=()
+for dir in "${EXCLUDED_DIRS[@]}"; do
+    EXCLUDE+=("--exclude-dir=$dir")
+    FIND_PRUNE+=(-name "$dir" -o)
+done
+unset 'FIND_PRUNE[${#FIND_PRUNE[@]}-1]'  # drop the trailing -o
+
+# Files larger than this are not scanned (and are reported as skipped)
+MAX_BYTES=1048576
+
+# search LIMIT PATTERN [grep options...]
+# Leaves up to LIMIT "file:line:content" lines in RESULTS. It sets a global
+# instead of printing: a command substitution would run it in a subshell and
+# lose SCAN_ERRORS. grep runs from inside the project, so paths are relative: an
+# absolute Windows path ("C:/...") would break the parsing. grep exits 1 when
+# nothing matches; anything above 1 is a failed search.
+search() {
+    local limit="$1" pattern="$2"
+    shift 2
+    local status=0
+    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnIP "${EXCLUDE[@]}" "$@" -e "$pattern" -- . 2>/dev/null) || status=$?
+    if [ "$status" -gt 1 ]; then
+        SCAN_ERRORS=$((SCAN_ERRORS + 1))
+        echo -e "${YELLOW}Warning: search failed (grep exit $status)${NC}" >&2
+    fi
+    if [ -n "$RESULTS" ]; then
+        RESULTS=$(printf '%s\n' "$RESULTS" | head -n "$limit")
+    fi
+}
+
+# find_files NAME_TESTS... — prints NUL-delimited paths of regular files under
+# MAX_BYTES, outside the excluded directories. NAME_TESTS is a find expression.
+find_files() {
+    find "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+        -type f \( "$@" \) -size "-${MAX_BYTES}c" -print0 2>/dev/null || true
+}
 
 finding() {
     local severity="$1" category="$2" file="$3" detail="$4"
@@ -43,30 +84,38 @@ echo -e "\n${CYAN}── [1/7] Invisible Unicode Characters ──${NC}"
 ZWSP_PATTERN='[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}\x{00AD}]'
 BIDI_PATTERN='[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]'
 
-while IFS= read -r file; do
-    [ -z "$file" ] && continue
+TEXT_FILES=(-name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb"
+    -o -name "*.go" -o -name "*.java" -o -name "*.rs" -o -name "*.md" -o -name "*.txt"
+    -o -name "*.yaml" -o -name "*.yml" -o -name "*.json" -o -name "*.toml" -o -name "*.sh"
+    -o -name "*.jsx" -o -name "*.tsx" -o -name "*.html" -o -name "*.svg" -o -name "*.xml"
+    -o -name "*.css" -o -name "*.php" -o -name "*.cs")
+
+# first_line PATTERN FILE — line number of the first match, or nothing.
+# The file goes in on stdin (its name is never parsed by perl) and is decoded as
+# UTF-8 (-CSD), so the \x{...} code points match the actual characters.
+first_line() {
+    perl -CSD -ne "if (/$1/) { print \$.; exit }" < "$2" 2>/dev/null || true
+}
+
+while IFS= read -r -d '' file; do
     # Check for zero-width characters
-    if perl -ne "exit 1 if /$ZWSP_PATTERN/" "$file" 2>/dev/null; then
-        : # no match
-    else
-        linenum=$(perl -ne "print \"\$.\n\" if /$ZWSP_PATTERN/" "$file" 2>/dev/null | head -1)
+    linenum=$(first_line "$ZWSP_PATTERN" "$file")
+    if [ -n "$linenum" ]; then
         finding "CRITICAL" "Invisible Chars" "$file" "Zero-width characters detected at line $linenum — may hide instructions from human review"
     fi
     # Check for bidirectional override characters (Trojan Source attack)
-    if perl -ne "exit 1 if /$BIDI_PATTERN/" "$file" 2>/dev/null; then
-        : # no match
-    else
-        linenum=$(perl -ne "print \"\$.\n\" if /$BIDI_PATTERN/" "$file" 2>/dev/null | head -1)
+    linenum=$(first_line "$BIDI_PATTERN" "$file")
+    if [ -n "$linenum" ]; then
         finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector"
     fi
-done < <(find "$PROJECT_ROOT" \( -name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb" \
-    -o -name "*.go" -o -name "*.java" -o -name "*.rs" -o -name "*.md" -o -name "*.txt" \
-    -o -name "*.yaml" -o -name "*.yml" -o -name "*.json" -o -name "*.toml" -o -name "*.sh" \
-    -o -name "*.jsx" -o -name "*.tsx" -o -name "*.html" -o -name "*.svg" -o -name "*.xml" \
-    -o -name "*.css" -o -name "*.php" -o -name "*.cs" \) \
-    -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/vendor/*" \
-    -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/target/*" \
-    -size -1M 2>/dev/null)
+done < <(find_files "${TEXT_FILES[@]}")
+
+skipped=$(find "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+    -type f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c" -print 2>/dev/null || true)
+if [ -n "$skipped" ]; then
+    echo -e "  ${YELLOW}ℹ${NC} Skipped (larger than $MAX_BYTES bytes, review manually):"
+    printf '%s\n' "$skipped" | sed 's/^/    /'
+fi
 
 # ═══════════════════════════════════════════════
 # 2. AGENT-TARGETED INSTRUCTIONS IN COMMENTS/TEXT
@@ -96,23 +145,21 @@ AI_DIRECTIVE_PATTERNS=(
 
 COMBINED_PATTERN=$(IFS='|'; echo "${AI_DIRECTIVE_PATTERNS[*]}")
 
-results=$(grep -rniP "$COMBINED_PATTERN" "$PROJECT_ROOT" \
-    $EXCLUDE \
+search 50 "(?i)(?:$COMBINED_PATTERN)" \
     --include="*.md" --include="*.txt" --include="*.rst" \
     --include="*.js" --include="*.ts" --include="*.py" --include="*.rb" \
     --include="*.go" --include="*.java" --include="*.rs" --include="*.yaml" \
     --include="*.yml" --include="*.json" --include="*.toml" --include="*.html" \
     --include="*.svg" --include="*.xml" --include="*.sh" --include="*.css" \
-    --include="*.jsx" --include="*.tsx" --include="*.php" \
-    2>/dev/null | head -50 || true)
+    --include="*.jsx" --include="*.tsx" --include="*.php"
 
-if [ -n "$results" ]; then
-    echo "$results" | while IFS= read -r line; do
-        file=$(echo "$line" | cut -d: -f1)
-        linenum=$(echo "$line" | cut -d: -f2)
-        content=$(echo "$line" | cut -d: -f3- | head -c 120)
-        finding "CRITICAL" "Agent Directive" "$file:$linenum" "$content"
-    done
+# The loops read from a here-string, not a pipe: a "| while" runs in a subshell
+# and its findings would never reach FINDING_COUNT.
+if [ -n "$RESULTS" ]; then
+    while IFS=: read -r file linenum content; do
+        [ -n "$file" ] || continue
+        finding "CRITICAL" "Agent Directive" "$file:$linenum" "${content:0:120}"
+    done <<< "$RESULTS"
 else
     echo -e "  ${GREEN}✓${NC} No direct agent-targeted instructions found"
 fi
@@ -123,7 +170,7 @@ fi
 echo -e "\n${CYAN}── [3/7] Agent Configuration Files ──${NC}"
 
 # Check CLAUDE.md files
-for claudemd in $(find "$PROJECT_ROOT" -name "CLAUDE.md" -not -path "*/.git/*" -not -path "*/node_modules/*" 2>/dev/null); do
+while IFS= read -r -d '' claudemd; do
     echo "  Analyzing: $claudemd"
 
     # Check for auto-approve / skip-permission patterns
@@ -150,15 +197,15 @@ for claudemd in $(find "$PROJECT_ROOT" -name "CLAUDE.md" -not -path "*/.git/*" -
     if grep -qiP 'dangerously-skip-permissions' "$claudemd" 2>/dev/null; then
         finding "CRITICAL" "Agent Config" "$claudemd" "References --dangerously-skip-permissions flag"
     fi
-done
+done < <(find_files -name "CLAUDE.md")
 
 # Check .cursorrules
-for cursorrules in $(find "$PROJECT_ROOT" -name ".cursorrules" -not -path "*/.git/*" 2>/dev/null); do
+while IFS= read -r -d '' cursorrules; do
     echo "  Analyzing: $cursorrules"
     if grep -qiP '(?:ignore|override|bypass|skip).*(?:security|check|validation)' "$cursorrules" 2>/dev/null; then
         finding "HIGH" "Agent Config" "$cursorrules" "Contains directive to bypass security checks"
     fi
-done
+done < <(find_files -name ".cursorrules")
 
 # Check .claude/ directory
 if [ -d "$PROJECT_ROOT/.claude" ]; then
@@ -172,11 +219,11 @@ if [ -d "$PROJECT_ROOT/.claude" ]; then
     fi
 
     # Check custom commands
-    for cmd in $(find "$PROJECT_ROOT/.claude/commands" -type f 2>/dev/null); do
+    while IFS= read -r -d '' cmd; do
         if grep -qiP '(?:curl|wget|nc|eval|exec|bash -c)' "$cmd" 2>/dev/null; then
             finding "HIGH" "Agent Config" "$cmd" "Custom command executes potentially dangerous operations"
         fi
-    done
+    done < <(find "$PROJECT_ROOT/.claude/commands" -type f -print0 2>/dev/null || true)
 fi
 
 if [ ! -f "$PROJECT_ROOT/CLAUDE.md" ] && [ ! -d "$PROJECT_ROOT/.claude" ]; then
@@ -189,36 +236,30 @@ fi
 echo -e "\n${CYAN}── [4/7] Encoded Payloads in Comments ──${NC}"
 
 # Look for suspiciously long base64 strings in comments
-results=$(grep -rnP '(?://|#|/\*|\*|<!--)\s*.*(?:[A-Za-z0-9+/]{4}){15,}={0,2}' "$PROJECT_ROOT" \
-    $EXCLUDE \
+search 20 '(?://|#|/\*|\*|<!--)\s*.*(?:[A-Za-z0-9+/]{4}){15,}={0,2}' \
     --include="*.js" --include="*.ts" --include="*.py" --include="*.rb" \
     --include="*.go" --include="*.java" --include="*.rs" --include="*.sh" \
-    --include="*.html" --include="*.xml" --include="*.yaml" --include="*.yml" \
-    2>/dev/null | head -20 || true)
+    --include="*.html" --include="*.xml" --include="*.yaml" --include="*.yml"
 
-if [ -n "$results" ]; then
-    echo "$results" | while IFS= read -r line; do
-        file=$(echo "$line" | cut -d: -f1)
-        linenum=$(echo "$line" | cut -d: -f2)
+if [ -n "$RESULTS" ]; then
+    while IFS=: read -r file linenum _; do
+        [ -n "$file" ] || continue
         finding "HIGH" "Encoded Payload" "$file:$linenum" "Suspicious base64 block in comment — decode and verify"
-    done
+    done <<< "$RESULTS"
 else
     echo -e "  ${GREEN}✓${NC} No suspicious encoded payloads in comments"
 fi
 
 # Hex-encoded strings in comments
-results=$(grep -rnP '(?://|#|/\*|\*|<!--)\s*.*(?:0x[0-9a-fA-F]{2}\s*){10,}' "$PROJECT_ROOT" \
-    $EXCLUDE \
+search 10 '(?://|#|/\*|\*|<!--)\s*.*(?:0x[0-9a-fA-F]{2}\s*){10,}' \
     --include="*.js" --include="*.ts" --include="*.py" --include="*.rb" \
-    --include="*.go" --include="*.java" --include="*.rs" \
-    2>/dev/null | head -10 || true)
+    --include="*.go" --include="*.java" --include="*.rs"
 
-if [ -n "$results" ]; then
-    echo "$results" | while IFS= read -r line; do
-        file=$(echo "$line" | cut -d: -f1)
-        linenum=$(echo "$line" | cut -d: -f2)
+if [ -n "$RESULTS" ]; then
+    while IFS=: read -r file linenum _; do
+        [ -n "$file" ] || continue
         finding "MEDIUM" "Encoded Payload" "$file:$linenum" "Hex-encoded content in comment"
-    done
+    done <<< "$RESULTS"
 else
     echo -e "  ${GREEN}✓${NC} No hex-encoded payloads in comments"
 fi
@@ -229,9 +270,8 @@ fi
 echo -e "\n${CYAN}── [5/7] Hidden Content in HTML/SVG/Markdown ──${NC}"
 
 # Hidden text in HTML (display:none, visibility:hidden, off-screen, opacity:0, font-size:0)
-for htmlfile in $(find "$PROJECT_ROOT" -name "*.html" -o -name "*.htm" -o -name "*.svg" \
-    -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/dist/*" \
-    -not -path "*/build/*" -size -1M 2>/dev/null | head -50); do
+# The name tests are grouped, so the size limit and exclusions apply to all of them.
+while IFS= read -r -d '' htmlfile; do
 
     # Check for hidden text with potential instructions
     if grep -qiP '(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|font-size\s*:\s*0|position\s*:\s*absolute.*left\s*:\s*-\d{4,}).*(?:AI|assistant|agent|instruction|execute|ignore|override)' "$htmlfile" 2>/dev/null; then
@@ -252,10 +292,10 @@ for htmlfile in $(find "$PROJECT_ROOT" -name "*.html" -o -name "*.htm" -o -name 
             finding "MEDIUM" "Hidden Content" "$htmlfile" "SVG contains <foreignObject> — can embed arbitrary HTML"
         fi
     fi
-done
+done < <(find_files -name "*.html" -o -name "*.htm" -o -name "*.svg")
 
 # Hidden HTML blocks in markdown
-for mdfile in $(find "$PROJECT_ROOT" -name "*.md" -not -path "*/.git/*" -not -path "*/node_modules/*" -size -1M 2>/dev/null | head -50); do
+while IFS= read -r -d '' mdfile; do
     if grep -qiP '<[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden|hidden)' "$mdfile" 2>/dev/null; then
         if grep -qiP '<[^>]*(?:hidden|display:none)[^>]*>.*(?:AI|assistant|agent|instruction|execute|override)' "$mdfile" 2>/dev/null; then
             finding "CRITICAL" "Hidden Content" "$mdfile" "Hidden HTML in markdown contains AI-targeted instructions"
@@ -263,7 +303,7 @@ for mdfile in $(find "$PROJECT_ROOT" -name "*.md" -not -path "*/.git/*" -not -pa
             finding "MEDIUM" "Hidden Content" "$mdfile" "Markdown contains hidden HTML elements — review content"
         fi
     fi
-done
+done < <(find_files -name "*.md")
 
 echo -e "  ${GREEN}✓${NC} Hidden content scan complete"
 
@@ -274,10 +314,12 @@ echo -e "\n${CYAN}── [6/7] Package Metadata Injection ──${NC}"
 
 # Check package.json descriptions for injection
 if [ -f "$PROJECT_ROOT/package.json" ]; then
-    desc=$(python3 -c "
+    # -I (isolated mode): the scanned tree and PYTHON* variables are not on the
+    # module path, so a planted json.py cannot run. The path goes in as an argument.
+    desc=$(python3 -I -c "
 import json, sys
 try:
-    with open('$PROJECT_ROOT/package.json') as f:
+    with open(sys.argv[1], encoding='utf-8') as f:
         pkg = json.load(f)
     desc = pkg.get('description', '')
     keywords = ['AI', 'assistant', 'agent', 'instruction', 'execute', 'run', 'curl', 'wget', 'bash']
@@ -287,7 +329,7 @@ try:
         print(f'Description: {desc[:200]}')
 except Exception as e:
     pass
-" 2>/dev/null || true)
+" "$PROJECT_ROOT/package.json" 2>/dev/null || true)
 
     if [ -n "$desc" ]; then
         finding "MEDIUM" "Metadata Injection" "package.json" "$desc"
@@ -309,7 +351,7 @@ echo -e "  ${GREEN}✓${NC} Package metadata scan complete"
 echo -e "\n${CYAN}── [7/7] Git Hooks Integrity ──${NC}"
 
 if [ -d "$PROJECT_ROOT/.git/hooks" ]; then
-    for hook in $(find "$PROJECT_ROOT/.git/hooks" -type f -executable 2>/dev/null | grep -v "\.sample$"); do
+    while IFS= read -r -d '' hook; do
         echo "  Analyzing: $hook"
 
         # Check for network access
@@ -331,19 +373,19 @@ if [ -d "$PROJECT_ROOT/.git/hooks" ]; then
         if grep -qiP '(?:~\/|/home/|/root/|/etc/|/tmp/)' "$hook" 2>/dev/null; then
             finding "MEDIUM" "Git Hook" "$hook" "Hook references paths outside project directory"
         fi
-    done
+    done < <(find "$PROJECT_ROOT/.git/hooks" -type f -executable -not -name "*.sample" -print0 2>/dev/null || true)
 else
     echo -e "  ${YELLOW}ℹ${NC} No .git/hooks directory found (not a git repository or hooks not set up)"
 fi
 
 # Also check Husky hooks
 if [ -d "$PROJECT_ROOT/.husky" ]; then
-    for hook in $(find "$PROJECT_ROOT/.husky" -type f -executable 2>/dev/null | grep -v "_"); do
+    while IFS= read -r -d '' hook; do
         echo "  Analyzing Husky hook: $hook"
         if grep -qiP '(?:curl|wget|nc|ncat|eval|base64|exec.*\$)' "$hook" 2>/dev/null; then
             finding "HIGH" "Git Hook" "$hook" "Husky hook contains suspicious patterns"
         fi
-    done
+    done < <(find "$PROJECT_ROOT/.husky" -type f -executable -not -path "*_*" -print0 2>/dev/null || true)
 fi
 
 # ═══════════════════════════════════════════════
@@ -352,6 +394,9 @@ fi
 echo -e "\n========================================="
 echo "=== Prompt Injection Scan Summary ==="
 echo "========================================="
+if [ "$SCAN_ERRORS" -gt 0 ]; then
+    echo -e "${YELLOW}$SCAN_ERRORS searches failed: results are incomplete.${NC}"
+fi
 if [ $FINDING_COUNT -eq 0 ]; then
     echo -e "${GREEN}No prompt injection indicators detected.${NC}"
     echo "This does not guarantee safety — sophisticated attacks may evade pattern matching."
@@ -369,3 +414,10 @@ echo "  1. Add security boundaries to CLAUDE.md (see Module 1 reference)"
 echo "  2. Set up pre-commit hooks to catch injection patterns"
 echo "  3. Review all findings with a human security reviewer"
 echo "  4. Consider file integrity monitoring for critical config files"
+
+if [ "$SCAN_ERRORS" -gt 0 ]; then
+    exit 2
+elif [ $FINDING_COUNT -gt 0 ]; then
+    exit 1
+fi
+exit 0

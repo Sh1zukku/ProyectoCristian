@@ -3,6 +3,8 @@
 # Usage: bash scan_dependencies.sh [project_root]
 
 set -euo pipefail
+# grep -P only works in a UTF-8 (or unibyte) locale
+export LC_ALL=C.UTF-8
 
 PROJECT_ROOT="${1:-.}"
 FINDING_COUNT=0
@@ -84,7 +86,7 @@ echo -e "\n${CYAN}[3/6] Analyzing version pinning...${NC}"
 if [ -f "$PROJECT_ROOT/package.json" ]; then
     echo "  Node.js dependencies:"
     # Check for wildcard/loose versions
-    wildcards=$(grep -P '"[*]"|"latest"|">=\d' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || echo 0)
+    wildcards=$(grep -P '"[*]"|"latest"|">=\d' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
     if [ "$wildcards" -gt 0 ]; then
         echo -e "  ${RED}✗ HIGH:${NC} Found $wildcards wildcard/loose version ranges in package.json"
         grep -nP '"[*]"|"latest"|">=\d' "$PROJECT_ROOT/package.json" 2>/dev/null | head -10 || true
@@ -94,7 +96,7 @@ if [ -f "$PROJECT_ROOT/package.json" ]; then
     fi
 
     # Check for 0.x with caret (unstable semver)
-    unstable=$(grep -P '"\^0\.' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || echo 0)
+    unstable=$(grep -P '"\^0\.' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
     if [ "$unstable" -gt 0 ]; then
         echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Found $unstable dependencies on ^0.x (unstable semver range)"
         FINDING_COUNT=$((FINDING_COUNT + 1))
@@ -103,7 +105,7 @@ fi
 
 if [ -f "$PROJECT_ROOT/requirements.txt" ]; then
     echo "  Python dependencies:"
-    unpinned=$(grep -P '^[a-zA-Z]' "$PROJECT_ROOT/requirements.txt" | grep -vP '==\d' 2>/dev/null | wc -l || echo 0)
+    unpinned=$(grep -P '^[a-zA-Z]' "$PROJECT_ROOT/requirements.txt" | grep -vP '==\d' 2>/dev/null | wc -l || true)
     if [ "$unpinned" -gt 0 ]; then
         echo -e "  ${RED}✗ HIGH:${NC} Found $unpinned unpinned dependencies in requirements.txt"
         grep -P '^[a-zA-Z]' "$PROJECT_ROOT/requirements.txt" | grep -vP '==\d' 2>/dev/null | head -10 || true
@@ -118,8 +120,11 @@ echo -e "\n${CYAN}[4/6] Running vulnerability audit...${NC}"
 
 if [[ " ${ECOSYSTEMS[*]} " == *" nodejs "* ]] && command -v npm &>/dev/null; then
     echo "  Running npm audit..."
-    cd "$PROJECT_ROOT"
-    npm audit --production --json 2>/dev/null | python3 -c "
+    # npm runs inside the project; Python does not. Python also runs isolated (-I):
+    # neither the current directory nor PYTHON* variables go on its module path,
+    # so a planted json.py in the scanned tree cannot run.
+    audit_json=$(cd "$PROJECT_ROOT" && npm audit --production --json 2>/dev/null || true)
+    printf '%s' "$audit_json" | python3 -I -c "
 import json, sys
 try:
     data = json.load(sys.stdin)
@@ -135,22 +140,22 @@ try:
 except:
     print('  npm audit: could not parse results')
 " 2>/dev/null || echo "  npm audit: not available or failed"
-    cd - >/dev/null
 fi
 
 # ── Check for post-install scripts ──
 echo -e "\n${CYAN}[5/6] Checking for suspicious install scripts...${NC}"
 
 if [ -f "$PROJECT_ROOT/package.json" ]; then
-    postinstall=$(python3 -c "
-import json
-with open('$PROJECT_ROOT/package.json') as f:
+    # -I (isolated mode) and the path as an argument, never written into the code.
+    postinstall=$(python3 -I -c "
+import json, sys
+with open(sys.argv[1], encoding='utf-8') as f:
     pkg = json.load(f)
 scripts = pkg.get('scripts', {})
 dangerous = {k:v for k,v in scripts.items() if k in ('postinstall','preinstall','install','prepare') and any(x in v for x in ['curl','wget','sh ','bash ','eval','exec','nc ','http'])}
 for k,v in dangerous.items():
     print(f'  CRITICAL: {k}: {v}')
-" 2>/dev/null || true)
+" "$PROJECT_ROOT/package.json" 2>/dev/null || true)
 
     if [ -n "$postinstall" ]; then
         echo -e "  ${RED}$postinstall${NC}"
@@ -173,7 +178,7 @@ if [ -f "$PROJECT_ROOT/.npmrc" ]; then
     fi
 elif [ -f "$PROJECT_ROOT/package.json" ]; then
     # Check if there are scoped private packages without .npmrc
-    has_private=$(grep -P '"@[a-z]+/' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || echo 0)
+    has_private=$(grep -P '"@[a-z]+/' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
     if [ "$has_private" -gt 0 ]; then
         echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Found scoped packages but no .npmrc with registry config"
         echo "    This may be fine if using public scopes, but verify for private packages"
