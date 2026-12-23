@@ -102,7 +102,9 @@ echo -e "\n${CYAN}── [1/7] Invisible Unicode Characters ──${NC}"
 # Matched as raw UTF-8 bytes, so a file with invalid UTF-8 cannot make the check
 # fail: U+200B-U+200D, U+2060, U+FEFF and U+00AD; and U+200E, U+200F,
 # U+202A-U+202E and U+2066-U+2069.
-ZWSP_PATTERN='\xE2\x80[\x8B-\x8D]|\xE2\x81\xA0|\xEF\xBB\xBF|\xC2\xAD'
+# Also: U+2061-U+2064 (invisible operators), U+E0000-U+E007F (tag characters)
+# and U+E0100-U+E01EF (supplementary variation selectors).
+ZWSP_PATTERN='\xE2\x80[\x8B-\x8D]|\xE2\x81[\xA0-\xA4]|\xEF\xBB\xBF|\xC2\xAD|\xF3\xA0[\x80\x81][\x80-\xBF]|\xF3\xA0[\x84-\x87][\x80-\xBF]'
 BIDI_PATTERN='\xE2\x80[\x8E\x8F\xAA-\xAE]|\xE2\x81[\xA6-\xA9]'
 
 TEXT_FILES=(-name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb"
@@ -120,22 +122,43 @@ PERL_SCAN='
     last if $z && $b;
 '
 
-while IFS= read -r -d '' file; do
-    perl_status=0
-    hits=$(perl -ne "$PERL_SCAN" < "$file" 2>/dev/null) || perl_status=$?
-    if [ "$perl_status" -ne 0 ]; then
-        SCAN_ERRORS=$((SCAN_ERRORS + 1))
-        echo -e "  ${YELLOW}⚠${NC} Could not scan $file (perl exit $perl_status) — review manually"
-        continue
-    fi
-    while read -r kind linenum; do
-        case "$kind" in
-            Z) finding "CRITICAL" "Invisible Chars" "$file" "Zero-width characters detected at line $linenum — may hide instructions from human review" ;;
-            # Trojan Source attack
-            B) finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector" ;;
-        esac
-    done <<< "$hits"
-done < <(find_files "${TEXT_FILES[@]}")
+# scan_invisible — reads NUL-delimited paths on stdin and checks each one once.
+declare -A SCANNED=()
+scan_invisible() {
+    local file perl_status hits kind linenum
+    while IFS= read -r -d '' file; do
+        [ -n "${SCANNED[$file]+x}" ] && continue
+        SCANNED[$file]=1
+        perl_status=0
+        hits=$(perl -ne "$PERL_SCAN" < "$file" 2>/dev/null) || perl_status=$?
+        if [ "$perl_status" -ne 0 ]; then
+            SCAN_ERRORS=$((SCAN_ERRORS + 1))
+            echo -e "  ${YELLOW}⚠${NC} Could not scan $file (perl exit $perl_status) — review manually"
+            continue
+        fi
+        while read -r kind linenum; do
+            case "$kind" in
+                Z) finding "CRITICAL" "Invisible Chars" "$file" "Zero-width or invisible characters detected at line $linenum — may hide instructions from human review" ;;
+                # Trojan Source attack
+                B) finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector" ;;
+            esac
+        done <<< "$hits"
+    done
+}
+
+scan_invisible < <(find_files "${TEXT_FILES[@]}")
+# Agent configs are read by the agent even inside dist/ or build/, or when large.
+scan_invisible < <(agent_config_files -name "CLAUDE.md" -o -name ".cursorrules")
+
+# A NUL byte in a text file makes tools disagree on its content: report it.
+NUL_FILES=$(cd "$PROJECT_ROOT" && grep -rlaP "${EXCLUDE[@]}" --include="*.md" --include="*.txt" \
+    --include="*.js" --include="*.ts" --include="*.py" --include="*.json" --include="*.yaml" \
+    --include="*.yml" --include="*.toml" --include="*.sh" --include="*.html" --include="*.xml" \
+    -e '\x00' -- . 2>/dev/null || true)
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    finding "HIGH" "NUL Bytes" "$file" "Text file contains NUL bytes (or is UTF-16) — content may differ between tools; review manually"
+done <<< "$NUL_FILES"
 
 skipped=$(find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
     -type f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c" -print 2>/dev/null || true)
@@ -228,7 +251,10 @@ done < <(agent_config_files -name "CLAUDE.md")
 
 # Agent config files that are symlinks: what the agent reads lives elsewhere
 while IFS= read -r -d '' link; do
-    finding "HIGH" "Agent Config" "$link" "Agent config is a symlink to $(readlink -- "$link") — review its target"
+    # The target is untrusted text: escaped and truncated before printing.
+    target=$(readlink -- "$link" || true)
+    printf -v target '%q' "${target:0:120}"
+    finding "HIGH" "Agent Config" "$link" "Agent config is a symlink (target, untrusted: $target) — review its target"
 done < <(find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
     -type l \( -name "CLAUDE.md" -o -name ".cursorrules" \) -print0 2>/dev/null || true)
 

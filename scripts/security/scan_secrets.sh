@@ -113,6 +113,13 @@ while IFS=: read -r file line match; do
     log_finding "HIGH" "$file" "$line" "Hardcoded Secret" "$match"
 done <<< "$RESULTS"
 
+# ── Text files with NUL bytes (or UTF-16): the patterns above may not match them ──
+search 50 '\x00' "${SOURCE_INCLUDES[@]}" -l
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    log_finding "MEDIUM" "$file" "0" "NUL bytes or UTF-16 — scan manually" "file could not be fully scanned"
+done <<< "$RESULTS"
+
 # ── .env files present in the tree ──
 FIND_PRUNE=()
 for dir in "${EXCLUDED_DIRS[@]}"; do
