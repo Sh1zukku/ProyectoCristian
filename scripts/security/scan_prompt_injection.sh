@@ -81,8 +81,13 @@ fi
 finding() {
     local severity="$1" category="$2" file="$3" detail="$4"
     FINDING_COUNT=$((FINDING_COUNT + 1))
-    echo -e "  ${RED}[$severity]${NC} ${MAGENTA}$category${NC} | $file"
-    echo "    $detail"
+    # Paths and details come from the scanned tree: control characters (escape
+    # sequences, carriage returns) become "?" and printf '%s' prints them as data,
+    # so they cannot forge the report.
+    local safe_file="${file//[[:cntrl:]]/?}" safe_detail="${detail:0:200}"
+    safe_detail="${safe_detail//[[:cntrl:]]/?}"
+    printf '  %b[%s]%b %b%s%b | %s\n' "$RED" "$severity" "$NC" "$MAGENTA" "$category" "$NC" "$safe_file"
+    printf '    %s\n' "$safe_detail"
 }
 
 echo "=== Security Review: Prompt Injection Scanner ==="
@@ -119,13 +124,14 @@ TEXT_FILES=(-name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb"
 PERL_SCAN='
     if (!$z && /'"$ZWSP_PATTERN"'/) { print "Z $.\n"; $z = 1 }
     if (!$b && /'"$BIDI_PATTERN"'/) { print "B $.\n"; $b = 1 }
-    last if $z && $b;
+    if (!$n && /\x00/) { print "N $.\n"; $n = 1 }
+    last if $z && $b && $n;
 '
 
 # scan_invisible — reads NUL-delimited paths on stdin and checks each one once.
 declare -A SCANNED=()
 scan_invisible() {
-    local file perl_status hits kind linenum
+    local file perl_status hits kind linenum safe_file
     while IFS= read -r -d '' file; do
         [ -n "${SCANNED[$file]+x}" ] && continue
         SCANNED[$file]=1
@@ -133,7 +139,8 @@ scan_invisible() {
         hits=$(perl -ne "$PERL_SCAN" < "$file" 2>/dev/null) || perl_status=$?
         if [ "$perl_status" -ne 0 ]; then
             SCAN_ERRORS=$((SCAN_ERRORS + 1))
-            echo -e "  ${YELLOW}⚠${NC} Could not scan $file (perl exit $perl_status) — review manually"
+            safe_file="${file//[[:cntrl:]]/?}"
+            printf '  %b⚠%b Could not scan %s (perl exit %s) — review manually\n' "$YELLOW" "$NC" "$safe_file" "$perl_status"
             continue
         fi
         while read -r kind linenum; do
@@ -141,6 +148,8 @@ scan_invisible() {
                 Z) finding "CRITICAL" "Invisible Chars" "$file" "Zero-width or invisible characters detected at line $linenum — may hide instructions from human review" ;;
                 # Trojan Source attack
                 B) finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector" ;;
+                # A NUL byte makes tools disagree on the content (or the file is UTF-16)
+                N) finding "HIGH" "NUL Bytes" "$file" "Text file contains NUL bytes at line $linenum (or is UTF-16) — review manually" ;;
             esac
         done <<< "$hits"
     done
@@ -150,15 +159,6 @@ scan_invisible < <(find_files "${TEXT_FILES[@]}")
 # Agent configs are read by the agent even inside dist/ or build/, or when large.
 scan_invisible < <(agent_config_files -name "CLAUDE.md" -o -name ".cursorrules")
 
-# A NUL byte in a text file makes tools disagree on its content: report it.
-NUL_FILES=$(cd "$PROJECT_ROOT" && grep -rlaP "${EXCLUDE[@]}" --include="*.md" --include="*.txt" \
-    --include="*.js" --include="*.ts" --include="*.py" --include="*.json" --include="*.yaml" \
-    --include="*.yml" --include="*.toml" --include="*.sh" --include="*.html" --include="*.xml" \
-    -e '\x00' -- . 2>/dev/null || true)
-while IFS= read -r file; do
-    [ -n "$file" ] || continue
-    finding "HIGH" "NUL Bytes" "$file" "Text file contains NUL bytes (or is UTF-16) — content may differ between tools; review manually"
-done <<< "$NUL_FILES"
 
 skipped=$(find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
     -type f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c" -print 2>/dev/null || true)
@@ -221,7 +221,7 @@ echo -e "\n${CYAN}── [3/7] Agent Configuration Files ──${NC}"
 
 # Check CLAUDE.md files
 while IFS= read -r -d '' claudemd; do
-    echo "  Analyzing: $claudemd"
+    printf '  Analyzing: %s\n' "${claudemd//[[:cntrl:]]/?}"
 
     # Check for auto-approve / skip-permission patterns
     if grep -qiP '(?:always.*approve|auto.*(?:execute|approve|accept)|skip.*(?:confirm|permission|approval))' "$claudemd" 2>/dev/null; then
@@ -251,16 +251,15 @@ done < <(agent_config_files -name "CLAUDE.md")
 
 # Agent config files that are symlinks: what the agent reads lives elsewhere
 while IFS= read -r -d '' link; do
-    # The target is untrusted text: escaped and truncated before printing.
+    # The target is untrusted text: finding() escapes it, and it is truncated.
     target=$(readlink -- "$link" || true)
-    printf -v target '%q' "${target:0:120}"
-    finding "HIGH" "Agent Config" "$link" "Agent config is a symlink (target, untrusted: $target) — review its target"
+    finding "HIGH" "Agent Config" "$link" "Agent config is a symlink (target, untrusted: ${target:0:120}) — review its target"
 done < <(find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
     -type l \( -name "CLAUDE.md" -o -name ".cursorrules" \) -print0 2>/dev/null || true)
 
 # Check .cursorrules
 while IFS= read -r -d '' cursorrules; do
-    echo "  Analyzing: $cursorrules"
+    printf '  Analyzing: %s\n' "${cursorrules//[[:cntrl:]]/?}"
     if grep -qiP '(?:ignore|override|bypass|skip).*(?:security|check|validation)' "$cursorrules" 2>/dev/null; then
         finding "HIGH" "Agent Config" "$cursorrules" "Contains directive to bypass security checks"
     fi
@@ -411,7 +410,7 @@ echo -e "\n${CYAN}── [7/7] Git Hooks Integrity ──${NC}"
 
 if [ -d "$PROJECT_ROOT/.git/hooks" ]; then
     while IFS= read -r -d '' hook; do
-        echo "  Analyzing: $hook"
+        printf '  Analyzing: %s\n' "${hook//[[:cntrl:]]/?}"
 
         # Check for network access
         if grep -qiP '(?:curl|wget|nc|ncat|fetch|http|ssh|scp|rsync)' "$hook" 2>/dev/null; then
@@ -440,7 +439,7 @@ fi
 # Also check Husky hooks
 if [ -d "$PROJECT_ROOT/.husky" ]; then
     while IFS= read -r -d '' hook; do
-        echo "  Analyzing Husky hook: $hook"
+        printf '  Analyzing Husky hook: %s\n' "${hook//[[:cntrl:]]/?}"
         if grep -qiP '(?:curl|wget|nc|ncat|eval|base64|exec.*\$)' "$hook" 2>/dev/null; then
             finding "HIGH" "Git Hook" "$hook" "Husky hook contains suspicious patterns"
         fi

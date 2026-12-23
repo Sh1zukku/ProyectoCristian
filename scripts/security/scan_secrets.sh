@@ -114,7 +114,7 @@ while IFS=: read -r file line match; do
 done <<< "$RESULTS"
 
 # ── Text files with NUL bytes (or UTF-16): the patterns above may not match them ──
-search 50 '\x00' "${SOURCE_INCLUDES[@]}" -l
+search 50 '\x00' "${SOURCE_INCLUDES[@]}" --include="*.pem" --include="*.key" -l
 while IFS= read -r file; do
     [ -n "$file" ] || continue
     log_finding "MEDIUM" "$file" "0" "NUL bytes or UTF-16 — scan manually" "file could not be fully scanned"
