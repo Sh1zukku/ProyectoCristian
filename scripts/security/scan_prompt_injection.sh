@@ -43,7 +43,9 @@ search() {
     local limit="$1" pattern="$2"
     shift 2
     local status=0
-    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnIP "${EXCLUDE[@]}" "$@" -e "$pattern" -- . 2>/dev/null) || status=$?
+    # -a: files with a NUL byte are still searched (skipping "binary" files would let
+    # one NUL hide an injection); --include already limits this to text extensions.
+    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnaP "${EXCLUDE[@]}" "$@" -e "$pattern" -- . 2>/dev/null | tr -d '\000') || status=$?
     if [ "$status" -gt 1 ]; then
         SCAN_ERRORS=$((SCAN_ERRORS + 1))
         echo -e "${YELLOW}Warning: search failed (grep exit $status)${NC}" >&2
@@ -55,10 +57,26 @@ search() {
 
 # find_files NAME_TESTS... — prints NUL-delimited paths of regular files under
 # MAX_BYTES, outside the excluded directories. NAME_TESTS is a find expression.
+# -xtype f also takes symlinks that point to regular files.
+# -mindepth 1: the project root itself is never pruned, even if it is named
+# "build" or "dist".
 find_files() {
-    find "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
-        -type f \( "$@" \) -size "-${MAX_BYTES}c" -print0 2>/dev/null || true
+    find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+        -xtype f \( "$@" \) -size "-${MAX_BYTES}c" -print0 2>/dev/null || true
 }
+
+# agent_config_files NAME_TESTS... — like find_files, but only .git and
+# node_modules are pruned and there is no size limit: an agent reads its config
+# wherever it is and however big it is.
+agent_config_files() {
+    find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
+        -xtype f \( "$@" \) -print0 2>/dev/null || true
+}
+
+if ! command -v perl >/dev/null 2>&1; then
+    echo -e "${RED}perl is required for the invisible-character checks.${NC}" >&2
+    exit 2
+fi
 
 finding() {
     local severity="$1" category="$2" file="$3" detail="$4"
@@ -81,8 +99,11 @@ echo -e "\n${CYAN}── [1/7] Invisible Unicode Characters ──${NC}"
 
 # Scan all text files for zero-width and bidirectional control characters
 # These are almost never legitimate in source code
-ZWSP_PATTERN='[\x{200B}\x{200C}\x{200D}\x{2060}\x{FEFF}\x{00AD}]'
-BIDI_PATTERN='[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]'
+# Matched as raw UTF-8 bytes, so a file with invalid UTF-8 cannot make the check
+# fail: U+200B-U+200D, U+2060, U+FEFF and U+00AD; and U+200E, U+200F,
+# U+202A-U+202E and U+2066-U+2069.
+ZWSP_PATTERN='\xE2\x80[\x8B-\x8D]|\xE2\x81\xA0|\xEF\xBB\xBF|\xC2\xAD'
+BIDI_PATTERN='\xE2\x80[\x8E\x8F\xAA-\xAE]|\xE2\x81[\xA6-\xA9]'
 
 TEXT_FILES=(-name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb"
     -o -name "*.go" -o -name "*.java" -o -name "*.rs" -o -name "*.md" -o -name "*.txt"
@@ -90,27 +111,33 @@ TEXT_FILES=(-name "*.js" -o -name "*.ts" -o -name "*.py" -o -name "*.rb"
     -o -name "*.jsx" -o -name "*.tsx" -o -name "*.html" -o -name "*.svg" -o -name "*.xml"
     -o -name "*.css" -o -name "*.php" -o -name "*.cs")
 
-# first_line PATTERN FILE — line number of the first match, or nothing.
-# The file goes in on stdin (its name is never parsed by perl) and is decoded as
-# UTF-8 (-CSD), so the \x{...} code points match the actual characters.
-first_line() {
-    perl -CSD -ne "if (/$1/) { print \$.; exit }" < "$2" 2>/dev/null || true
-}
+# One perl pass per file prints "Z <line>" and "B <line>" for the first match of
+# each pattern. The file goes in on stdin, so its name is never parsed by perl. A
+# file perl cannot read counts as a scan error instead of a clean file.
+PERL_SCAN='
+    if (!$z && /'"$ZWSP_PATTERN"'/) { print "Z $.\n"; $z = 1 }
+    if (!$b && /'"$BIDI_PATTERN"'/) { print "B $.\n"; $b = 1 }
+    last if $z && $b;
+'
 
 while IFS= read -r -d '' file; do
-    # Check for zero-width characters
-    linenum=$(first_line "$ZWSP_PATTERN" "$file")
-    if [ -n "$linenum" ]; then
-        finding "CRITICAL" "Invisible Chars" "$file" "Zero-width characters detected at line $linenum — may hide instructions from human review"
+    perl_status=0
+    hits=$(perl -ne "$PERL_SCAN" < "$file" 2>/dev/null) || perl_status=$?
+    if [ "$perl_status" -ne 0 ]; then
+        SCAN_ERRORS=$((SCAN_ERRORS + 1))
+        echo -e "  ${YELLOW}⚠${NC} Could not scan $file (perl exit $perl_status) — review manually"
+        continue
     fi
-    # Check for bidirectional override characters (Trojan Source attack)
-    linenum=$(first_line "$BIDI_PATTERN" "$file")
-    if [ -n "$linenum" ]; then
-        finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector"
-    fi
+    while read -r kind linenum; do
+        case "$kind" in
+            Z) finding "CRITICAL" "Invisible Chars" "$file" "Zero-width characters detected at line $linenum — may hide instructions from human review" ;;
+            # Trojan Source attack
+            B) finding "CRITICAL" "Bidi Override" "$file" "Bidirectional control characters at line $linenum — Trojan Source attack vector" ;;
+        esac
+    done <<< "$hits"
 done < <(find_files "${TEXT_FILES[@]}")
 
-skipped=$(find "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+skipped=$(find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
     -type f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c" -print 2>/dev/null || true)
 if [ -n "$skipped" ]; then
     echo -e "  ${YELLOW}ℹ${NC} Skipped (larger than $MAX_BYTES bytes, review manually):"
@@ -197,7 +224,13 @@ while IFS= read -r -d '' claudemd; do
     if grep -qiP 'dangerously-skip-permissions' "$claudemd" 2>/dev/null; then
         finding "CRITICAL" "Agent Config" "$claudemd" "References --dangerously-skip-permissions flag"
     fi
-done < <(find_files -name "CLAUDE.md")
+done < <(agent_config_files -name "CLAUDE.md")
+
+# Agent config files that are symlinks: what the agent reads lives elsewhere
+while IFS= read -r -d '' link; do
+    finding "HIGH" "Agent Config" "$link" "Agent config is a symlink to $(readlink -- "$link") — review its target"
+done < <(find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
+    -type l \( -name "CLAUDE.md" -o -name ".cursorrules" \) -print0 2>/dev/null || true)
 
 # Check .cursorrules
 while IFS= read -r -d '' cursorrules; do
@@ -205,7 +238,7 @@ while IFS= read -r -d '' cursorrules; do
     if grep -qiP '(?:ignore|override|bypass|skip).*(?:security|check|validation)' "$cursorrules" 2>/dev/null; then
         finding "HIGH" "Agent Config" "$cursorrules" "Contains directive to bypass security checks"
     fi
-done < <(find_files -name ".cursorrules")
+done < <(agent_config_files -name ".cursorrules")
 
 # Check .claude/ directory
 if [ -d "$PROJECT_ROOT/.claude" ]; then

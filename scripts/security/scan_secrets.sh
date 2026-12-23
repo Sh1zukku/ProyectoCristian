@@ -63,7 +63,9 @@ search() {
     local status=0
     # Search from inside the project so paths are relative: an absolute Windows
     # path ("C:/...") would break the "file:line:match" parsing.
-    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnIP "${GREP_EXCLUDES[@]}" "$@" -e "$pattern" -- . 2>/dev/null) || status=$?
+    # -a: files with a NUL byte are still searched; skipping "binary" files would
+    # let one NUL hide a secret. --include already limits this to text files.
+    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnaP "${GREP_EXCLUDES[@]}" "$@" -e "$pattern" -- . 2>/dev/null | tr -d '\000') || status=$?
     if [ "$status" -gt 1 ]; then
         SCAN_ERRORS=$((SCAN_ERRORS + 1))
         echo -e "${YELLOW}Warning: search failed (grep exit $status) for pattern: $pattern${NC}" >&2
@@ -122,7 +124,7 @@ while IFS= read -r -d '' envfile; do
     if [ "${local_count:-0}" -gt 0 ]; then
         log_finding "HIGH" "$envfile" "0" ".env file with secrets" "$local_count variables found"
     fi
-done < <(find "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+done < <(find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
     -type f \( -name ".env" -o -name ".env.local" -o -name ".env.production" \) -print0 2>/dev/null || true)
 
 report CRITICAL "MCP Hardcoded Credential" 50 '"(?:password|secret|key|token|api_key)":\s*"(?!\$\{)[^"]{8,}"' \
