@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import exigir_lectura
+from docvet.db.restricciones import restriccion_violada
+from docvet.errores import NoEncontrado
 from docvet.models.cliente import Cliente
 from docvet.models.recordatorios import ConfigRecordatorios
 from docvet.models.usuario import Usuario
-from docvet.models.whatsapp import AvisoWhatsapp
+from docvet.models.whatsapp import UQ_AVISO_CLIENTE_FECHA, AvisoWhatsapp
 from docvet.services.actor import actor_vigente
 from docvet.services.recordatorios import TipoRegistro, motivo_de, proxima_de, registros_con_aviso
 
@@ -105,6 +108,49 @@ def avisos_whatsapp(session: Session, actor: Usuario, fecha: date, hoy: date) ->
             )
         )
     return sorted(avisos, key=lambda a: a.cliente.casefold())
+
+
+def marcar_enviado(
+    session: Session, actor: Usuario, cliente_id: int, fecha: date, enviado: bool
+) -> None:
+    """Marca (o desmarca) como enviados los avisos de un cliente en una fecha.
+
+    Alcanza con poder leer. La fila de ``(cliente, fecha)`` se crea la primera vez
+    y después se conserva.
+    """
+    actor = actor_vigente(session, actor)
+    exigir_lectura(actor)
+    if session.get(Cliente, cliente_id) is None:
+        raise NoEncontrado(f"No existe el cliente {cliente_id}.")
+    aviso = _buscar_aviso(session, cliente_id, fecha)
+    if aviso is None:
+        session.flush()  # que el savepoint de abajo no cargue con cambios ajenos
+        try:
+            # Savepoint: si otra PC la creó a la vez, la sesión sigue usable.
+            with session.begin_nested():
+                session.add(
+                    AvisoWhatsapp(
+                        cliente_id=cliente_id, fecha=fecha, enviado=enviado, created_by=actor.id
+                    )
+                )
+            return
+        except IntegrityError as error:
+            if restriccion_violada(error) != UQ_AVISO_CLIENTE_FECHA:
+                raise
+            aviso = _buscar_aviso(session, cliente_id, fecha)
+            if aviso is None:  # pragma: no cover
+                raise
+    aviso.enviado = enviado
+    aviso.updated_by = actor.id
+    session.flush()
+
+
+def _buscar_aviso(session: Session, cliente_id: int, fecha: date) -> AvisoWhatsapp | None:
+    return session.scalar(
+        select(AvisoWhatsapp)
+        .where(AvisoWhatsapp.cliente_id == cliente_id, AvisoWhatsapp.fecha == fecha)
+        .with_for_update()
+    )
 
 
 def texto_mensaje(

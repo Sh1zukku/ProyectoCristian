@@ -4,18 +4,26 @@ from collections.abc import Callable
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from docvet.errores import PermisoDenegado
+from docvet.errores import NoEncontrado, PermisoDenegado
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
-from docvet.services import sanidad
+from docvet.models.whatsapp import AvisoWhatsapp
+from docvet.services import sanidad, whatsapp
 from docvet.services.clientes import dar_de_baja_cliente, editar_cliente
 from docvet.services.clinica import registrar_consulta
 from docvet.services.esquemas import DatosAntirrabica, DatosConsulta, DatosVacuna
 from docvet.services.pacientes import crear_paciente, dar_de_baja_paciente, marcar_fallecido
-from docvet.services.whatsapp import AvisoCliente, avisos_whatsapp, enlace_whatsapp, texto_mensaje
+from docvet.services.whatsapp import (
+    AvisoCliente,
+    avisos_whatsapp,
+    enlace_whatsapp,
+    marcar_enviado,
+    texto_mensaje,
+)
 from tests.services.conftest import DATOS_CLIENTE, FIRULAIS
 
 HOY = date.today()
@@ -238,3 +246,71 @@ def test_usuario_inactivo_no_lee(db_session: Session, empleado: Usuario) -> None
 
     with pytest.raises(PermisoDenegado):
         avisos_whatsapp(db_session, empleado, HOY, HOY)
+
+
+# --- Marca «Enviado» ---
+
+
+def _filas(session: Session) -> list[AvisoWhatsapp]:
+    return list(session.scalars(select(AvisoWhatsapp)))
+
+
+def test_solo_lectura_puede_marcar(
+    db_session: Session, propietario: Usuario, empleado: Usuario, luna: Paciente
+) -> None:
+    _vacuna(db_session, propietario, luna, HOY)
+
+    marcar_enviado(db_session, empleado, luna.cliente_id, HOY, True)
+
+    assert avisos_whatsapp(db_session, empleado, HOY, HOY)[0].enviado is True
+
+
+def test_desmarcar_conserva_la_fila(
+    db_session: Session, propietario: Usuario, empleado: Usuario, cliente: Cliente
+) -> None:
+    marcar_enviado(db_session, propietario, cliente.id, HOY, True)
+    marcar_enviado(db_session, empleado, cliente.id, HOY, False)
+
+    filas = _filas(db_session)
+    assert len(filas) == 1
+    assert filas[0].enviado is False
+    assert filas[0].created_by == propietario.id
+    assert filas[0].updated_by == empleado.id
+
+
+def test_cliente_inexistente(db_session: Session, propietario: Usuario) -> None:
+    with pytest.raises(NoEncontrado):
+        marcar_enviado(db_session, propietario, 999999, HOY, True)
+
+
+def test_la_marca_es_por_dia(db_session: Session, propietario: Usuario, luna: Paciente) -> None:
+    _vacuna(db_session, propietario, luna, HOY)
+    _antirrabica(db_session, propietario, luna, MANANA)
+
+    marcar_enviado(db_session, propietario, luna.cliente_id, HOY, True)
+
+    assert avisos_whatsapp(db_session, propietario, HOY, HOY)[0].enviado is True
+    assert avisos_whatsapp(db_session, propietario, MANANA, HOY)[0].enviado is False
+
+
+def test_creacion_simultanea_actualiza_la_fila_existente(
+    db_session: Session,
+    propietario: Usuario,
+    empleado: Usuario,
+    cliente: Cliente,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marcar_enviado(db_session, propietario, cliente.id, HOY, False)
+    buscar = whatsapp._buscar_aviso
+    llamadas = []
+
+    def ciega_la_primera_vez(session, cliente_id, fecha):
+        llamadas.append(1)
+        return None if len(llamadas) == 1 else buscar(session, cliente_id, fecha)
+
+    monkeypatch.setattr(whatsapp, "_buscar_aviso", ciega_la_primera_vez)
+
+    marcar_enviado(db_session, empleado, cliente.id, HOY, True)
+
+    filas = _filas(db_session)
+    assert [(f.enviado, f.updated_by) for f in filas] == [(True, empleado.id)]
