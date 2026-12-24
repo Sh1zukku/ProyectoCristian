@@ -13,8 +13,9 @@ from docvet.models.usuario import Usuario
 from docvet.services.clientes import crear_cliente, editar_cliente
 from docvet.services.clinica import obtener_consulta, registrar_consulta
 from docvet.services.config_recordatorios import guardar_config
-from docvet.services.esquemas import DatosCliente
+from docvet.services.esquemas import DatosCliente, DatosVacuna
 from docvet.services.pacientes import crear_paciente
+from docvet.services.sanidad import registrar_vacuna
 from docvet.ui.contexto import ContextoApp
 from docvet.ui.sanidad_dialogo import SanidadDialogo
 from docvet.ui.sanidad_tipos import TIPOS_SANITARIOS, VACUNAS, TipoSanitario
@@ -238,6 +239,94 @@ def test_consulta_cliente_sin_consentimiento(
         consulta = registrar_consulta(s, propietario, paciente.id, datos_consulta(propietario))
     p = ventana.abrir(propietario).abrir_consulta(paciente.id, consulta.id)
     p.campos["fecha_control"].fijar(date(2027, 1, 12))
+    assert not p.recordatorio.casilla.isEnabled()
+    assert p.recordatorio.valor() is False
+    assert p.recordatorio.ayuda.text() == SIN_CONSENTIMIENTO
+    p.boton_guardar.click()
+    with contexto.transaccion() as s:
+        assert obtener_consulta(s, propietario, consulta.id).enviar_recordatorio is False
+
+
+def _sin_recordatorios(contexto: ContextoApp, propietario: Usuario, cliente: Cliente) -> None:
+    datos = DATOS_CLIENTE.model_copy(
+        update={"recordatorios_por_correo": False, "recordatorios_por_whatsapp": False}
+    )
+    with contexto.transaccion() as s:
+        editar_cliente(s, propietario, cliente.id, datos)
+
+
+def test_dialogo_sanidad_editar_tras_quitar_el_consentimiento(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    cliente: Cliente,
+    paciente: Paciente,
+):
+    datos = DatosVacuna(
+        nombre_comercial="Quíntuple",
+        fecha_aplicacion=date(2026, 12, 1),
+        fecha_proxima_dosis=date(2027, 1, 12),
+        enviar_recordatorio=True,
+    )
+    with contexto.transaccion() as s:
+        vacuna = registrar_vacuna(s, propietario, paciente.id, datos)
+        vacuna_id = vacuna.id
+    _sin_recordatorios(contexto, propietario, cliente)
+    dialogo = SanidadDialogo(
+        ventana.abrir(propietario), VACUNAS, paciente_id=paciente.id, registro_id=vacuna_id
+    )
+    assert not dialogo.recordatorio.casilla.isEnabled()
+    assert not dialogo.recordatorio.casilla.isChecked()
+    dialogo.boton_guardar.click()
+    with contexto.transaccion() as s:
+        assert VACUNAS.obtener(s, propietario, vacuna_id).enviar_recordatorio is False
+
+
+def test_consulta_nueva_se_habilita_al_dar_el_consentimiento(
+    qtbot: QtBot, contexto: ContextoApp, ventana: VentanaDePrueba, propietario: Usuario
+):
+    paciente = _cliente_sin_consentimiento(contexto, propietario)
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(paciente.id)
+    p.campos["fecha_control"].fijar(date(2027, 1, 12))
+    p.campos["motivo_consulta"].setPlainText("Vómitos")
+    assert not p.recordatorio.casilla.isEnabled()
+    cambios_antes = p.tiene_cambios()
+    titulo_antes = p.sesion.pestanas.tabText(p.sesion.pestanas.indexOf(p))
+    with contexto.transaccion() as s:
+        datos = DatosCliente(
+            nombre="Sin", apellido="Consentimiento", recordatorios_por_whatsapp=True
+        )
+        editar_cliente(s, propietario, paciente.cliente_id, datos)
+
+    sesion.datos_modificados.emit()
+
+    assert p.recordatorio.casilla.isEnabled()
+    assert p.recordatorio.ayuda.text() == ""  # destildada: no se enviaría
+    assert p.campos["motivo_consulta"].toPlainText() == "Vómitos"
+    assert p.campos["fecha_control"].valor() == date(2027, 1, 12)
+    assert p.tiene_cambios() == cambios_antes
+    assert p.sesion.pestanas.tabText(p.sesion.pestanas.indexOf(p)) == titulo_antes
+
+
+def test_consulta_abierta_se_deshabilita_al_quitar_el_consentimiento(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    cliente: Cliente,
+    consulta: Consulta,
+):
+    with contexto.transaccion() as s:
+        obtener_consulta(s, propietario, consulta.id).fecha_control = date(2027, 1, 12)
+    sesion = ventana.abrir(propietario)
+    p = sesion.abrir_consulta(consulta.paciente_id, consulta.id)
+    assert p.recordatorio.casilla.isEnabled() and p.recordatorio.valor() is True
+    _sin_recordatorios(contexto, propietario, cliente)
+
+    sesion.datos_modificados.emit()
+
     assert not p.recordatorio.casilla.isEnabled()
     assert p.recordatorio.valor() is False
     assert p.recordatorio.ayuda.text() == SIN_CONSENTIMIENTO

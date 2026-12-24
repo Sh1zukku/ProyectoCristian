@@ -206,6 +206,7 @@ class ConsultaPestana(QWidget):
         self.combo_veterinario.currentIndexChanged.connect(lambda _: self._cambio())
         self.examen.cambio.connect(self._cambio)
         self.recordatorio.cambio.connect(self._cambio)
+        self.sesion.datos_modificados.connect(self._releer_consentimiento)
         for widget in self.campos.values():
             if isinstance(widget, QPlainTextEdit | QLineEdit):
                 widget.textChanged.connect(lambda *_: self._cambio())
@@ -255,6 +256,28 @@ class ConsultaPestana(QWidget):
             por_correo=cliente.recordatorios_por_correo,
             por_whatsapp=cliente.recordatorios_por_whatsapp,
         )
+
+    def _releer_consentimiento(self) -> None:
+        """Si cambió el consentimiento del cliente, actualiza solo la casilla.
+
+        Es un borrador que no recarga con ``datos_modificados``: no se toca nada más.
+        """
+        if self._al_abrir is None:
+            return
+        hecho = self.sesion.intentar(self._leer, mostrar=self.mensaje.setText)
+        if hecho is None:
+            return
+        leido = hecho.valor
+        self._cargando = True
+        try:
+            self.recordatorio.mostrar(
+                leido.cliente.correo,
+                leido.recordatorios,
+                por_correo=leido.por_correo,
+                por_whatsapp=leido.por_whatsapp,
+            )
+        finally:
+            self._cargando = False
 
     def _mostrar(self, leido: _Leido) -> None:
         consulta = leido.consulta
