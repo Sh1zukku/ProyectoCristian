@@ -1,9 +1,15 @@
 import pytest
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from docvet import admin
 from docvet.admin import Chequeo, main, verificar_instalacion
 from docvet.config import Settings
 from docvet.respaldo.archivo import TipoCopia, generar_copia
+
+# El chequeo de la traducción crea una QCoreApplication si no hay ninguna. En el proceso
+# de pytest quedaría como la única app, y el primer widget de tests/ui abortaría todo.
+pytestmark = pytest.mark.usefixtures("qapp")
 
 
 @pytest.fixture
@@ -42,6 +48,12 @@ def test_verificar_sigue_aunque_falle_la_base(tmp_path):
     assert not next(c for c in chequeos if c.nombre == "Base de datos").ok
     assert next(c for c in chequeos if c.nombre == "Script de Gmail").ok
     assert len(chequeos) == 8
+
+
+def test_verificar_no_deja_a_los_tests_de_ui_sin_qapplication(tmp_path):
+    settings = Settings(database_url="postgresql+psycopg://x:y@localhost:1/nada")
+    verificar_instalacion(settings, tmp_path)
+    assert isinstance(QCoreApplication.instance(), QApplication)
 
 
 def test_main_verificar_sale_con_1_si_algo_falla(capsys, monkeypatch, entorno_de_admin):
