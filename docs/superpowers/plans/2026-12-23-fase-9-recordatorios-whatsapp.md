@@ -219,7 +219,9 @@ Casos que el diseño implica y que ningún test cubriría si no se los nombra. C
   if len(digitos) == 12:
       # «15» después de una característica de 2, 3 o 4 dígitos, solo si la posición es única
       posiciones = [n for n in (2, 3, 4) if digitos[n : n + 2] == "15"]
-      digitos = digitos[: posiciones[0]] + digitos[posiciones[0] + 2 :] if len(posiciones) == 1 else ""
+      digitos = (
+          digitos[: posiciones[0]] + digitos[posiciones[0] + 2 :] if len(posiciones) == 1 else ""
+      )
   # Ninguna característica empieza con 15: es un celular sin característica.
   return "549" + digitos if len(digitos) == 10 and not digitos.startswith("15") else None
   ```
@@ -239,12 +241,12 @@ Casos que el diseño implica y que ningún test cubriría si no se los nombra. C
   @dataclass(frozen=True)
   class AvisoCliente:
       cliente_id: int
-      cliente: str                         # «Pérez, María»
-      telefono: str | None                 # el que se usó, tal como está cargado
-      numero: str | None                   # formato wa.me, o None
-      motivos: tuple[tuple[str, str], ...] # (animal, motivo), por animal y luego por tipo
+      cliente: str  # «Pérez, María»
+      telefono: str | None  # el que se usó, tal como está cargado
+      numero: str | None  # formato wa.me, o None
+      motivos: tuple[tuple[str, str], ...]  # (animal, motivo), por animal y luego por tipo
       enviado: bool
-      enlace: str | None                   # None si no hay número
+      enlace: str | None  # None si no hay número
   ```
   - `avisos_whatsapp(session: Session, actor: Usuario, fecha: date, hoy: date) -> list[AvisoCliente]`:
     - Exige lectura.
