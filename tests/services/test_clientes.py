@@ -145,6 +145,31 @@ def test_editar_cliente_reemplaza_los_datos_y_actualiza_updated_by(
     assert editado.created_by != empleado.id
 
 
+def test_editar_cliente_guarda_canales_y_marcas(
+    db_session: Session, propietario: Usuario, cliente: Cliente
+) -> None:
+    nuevos = DatosCliente(
+        nombre="María",
+        apellido="Pérez",
+        telefono="+598 99 123 456",
+        telefono_internacional=True,
+        telefono_alternativo="+595 981 123 456",
+        telefono_alternativo_internacional=True,
+        recordatorios_por_correo=True,
+        recordatorios_por_whatsapp=True,
+    )
+
+    editar_cliente(db_session, propietario, cliente.id, nuevos)
+    db_session.expire_all()
+
+    guardado = db_session.get(Cliente, cliente.id)
+    assert guardado is not None
+    assert guardado.recordatorios_por_correo is True
+    assert guardado.recordatorios_por_whatsapp is True
+    assert guardado.telefono_internacional is True
+    assert guardado.telefono_alternativo_internacional is True
+
+
 def test_editar_no_cambia_el_estado_de_baja(
     db_session: Session, propietario: Usuario, cliente: Cliente
 ) -> None:

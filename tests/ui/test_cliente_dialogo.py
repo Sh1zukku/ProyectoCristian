@@ -11,9 +11,18 @@ from docvet.ui.cliente_dialogo import ETIQUETAS_CLIENTE, ClienteDialogo
 from docvet.ui.contexto import ContextoApp
 from tests.ui.conftest import VentanaDePrueba
 
+# Los canales y las marcas internacionales no son campos de texto: tienen casillas propias.
+CAMPOS_CON_CASILLA = {
+    "recordatorios_por_correo",
+    "recordatorios_por_whatsapp",
+    "telefono_internacional",
+    "telefono_alternativo_internacional",
+}
+
 
 def test_hay_etiqueta_para_cada_campo_en_el_mismo_orden():
-    assert list(ETIQUETAS_CLIENTE) == list(DatosCliente.model_fields)
+    campos = [c for c in DatosCliente.model_fields if c not in CAMPOS_CON_CASILLA]
+    assert list(ETIQUETAS_CLIENTE) == campos
 
 
 def test_nuevo_cliente_guarda_y_queda_su_id(

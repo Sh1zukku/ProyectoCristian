@@ -105,6 +105,28 @@ class DatosCliente(BaseModel):
     telefono: Texto120 = None
     telefono_alternativo: Texto120 = None
     correo: Correo = None
+    recordatorios_por_correo: bool = False
+    recordatorios_por_whatsapp: bool = False
+    telefono_internacional: bool = False
+    telefono_alternativo_internacional: bool = False
+
+    @model_validator(mode="after")
+    def _telefonos_coherentes_con_su_marca(self) -> Self:
+        pares = (
+            (self.telefono, self.telefono_internacional),
+            (self.telefono_alternativo, self.telefono_alternativo_internacional),
+        )
+        for texto, internacional in pares:
+            if not texto:
+                continue
+            texto = texto.strip()
+            if internacional and not texto.startswith("+"):
+                raise ValueError("Un número internacional se escribe con + y el código del país")
+            if not internacional and texto.startswith("+"):
+                digitos = re.sub(r"\D", "", texto)
+                if not digitos.startswith("54"):
+                    raise ValueError('Si el número es de otro país, marcá "Número internacional"')
+        return self
 
 
 class DatosPaciente(BaseModel):
