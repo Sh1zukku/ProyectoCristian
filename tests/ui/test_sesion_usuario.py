@@ -65,10 +65,11 @@ def test_la_x_de_la_pestana_pregunta(
     qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario, avisos: AvisosFalsos
 ):
     sesion = ventana.abrir(propietario)
-    sesion.abrir_pestana("x", CONSULTA, lambda: PestanaFalsa(cambios=True))
+    falsa = sesion.abrir_pestana("x", CONSULTA, lambda: PestanaFalsa(cambios=True))
     avisos.respuesta_confirmar = False
-    sesion.pestanas.tabCloseRequested.emit(0)
-    assert sesion.pestanas.count() == 1
+    sesion.pestanas.tabCloseRequested.emit(sesion.pestanas.indexOf(falsa))
+    assert sesion.pestanas.count() == 2
+    assert avisos.confirmaciones == [f"«{CONSULTA}» tiene cambios sin guardar. ¿Cerrarla igual?"]
 
 
 def test_cerrar_sesion_con_cambios_cancelada(
