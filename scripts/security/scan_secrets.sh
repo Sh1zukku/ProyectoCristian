@@ -82,15 +82,19 @@ report HIGH "SendGrid API Key" 50 'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}' "${
 
 # ── Generic Password/Secret Assignments ──
 # All matches are read and the limit applies after the filter: otherwise 100
-# placeholders would hide a real secret.
+# placeholders would hide a real secret. -o gives each assignment by itself.
 search 0 \
     '(?i)(?:api[_-]?key|api[_-]?secret|access[_-]?key|secret[_-]?key|auth[_-]?token|password|passwd)\s*[=:]\s*['"'"'"][A-Za-z0-9+/=_-]{16,}['"'"'"]' \
-    "${SOURCE_INCLUDES[@]}"
+    "${SOURCE_INCLUDES[@]}" -o
 FILTERED=()
+PLACEHOLDERS=0
 while IFS=: read -r file line match; do
     [ -n "$file" ] || continue
-    # Filter false positives
-    if [[ "${match,,}" =~ (example|placeholder|changeme|xxx|test|dummy|todo|your.?key|insert|replace) ]]; then
+    # Placeholders are recognized by the value only: a "# test" comment next to a
+    # real secret must not hide it. The word cannot be the end of another ("latest").
+    value="${match#*[\'\"]}"
+    if [[ "${value,,}" =~ (^|[^a-z])(example|placeholder|changeme|xxx|test|dummy|todo|your.?key|insert|replace) ]]; then
+        PLACEHOLDERS=$((PLACEHOLDERS + 1))
         continue
     fi
     FILTERED+=("$file:$line:$match")
@@ -133,6 +137,9 @@ echo "---"
 echo "Total findings: $FINDING_COUNT"
 
 print_scan_status "No secrets detected."
+if [ "$PLACEHOLDERS" -gt 0 ]; then
+    echo -e "${YELLOW}$PLACEHOLDERS values look like placeholders and are not listed.${NC}"
+fi
 if [ "$FINDING_COUNT" -gt 0 ]; then
     echo -e "${RED}Found $FINDING_COUNT potential secrets. Review each finding carefully.${NC}"
 fi

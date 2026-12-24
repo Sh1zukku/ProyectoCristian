@@ -276,11 +276,31 @@ def test_workflow_con_acciones_fijadas_no_da_error(escanear, proyecto):
 # ── scan_secrets.sh ──
 
 
+CLAVE_REAL = "Zk3" * 8
+
+
 def test_senuelos_filtrados_no_ocultan_un_secreto(escanear, proyecto):
-    clave = 'password = "' + "Zk3" * 8 + '"\n'
-    escribir(proyecto / "a.py", clave.replace("\n", " # example\n") * 150 + clave)
+    senuelos = f'password = "{"example-" * 3}"\n' * 150
+    escribir(proyecto / "a.py", f'{senuelos}password = "{CLAVE_REAL}"\n')
     resultado = escanear(SECRETOS, proyecto)
     assert '"line":151' in resultado.stdout
+    assert "150 values look like placeholders" in resultado.stdout
+    assert resultado.returncode == 1
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        f'password = "{CLAVE_REAL}"  # test',
+        f'password = "{"example-" * 3}"; api_key = "{CLAVE_REAL}"',
+        f'password = "latest{CLAVE_REAL}"',
+    ],
+    ids=["comentario", "otro valor en la linea", "dentro de otra palabra"],
+)
+def test_una_palabra_de_ejemplo_no_oculta_un_secreto(linea, escanear, proyecto):
+    escribir(proyecto / "a.py", linea + "\n")
+    resultado = escanear(SECRETOS, proyecto)
+    assert resultado.stdout.count("Hardcoded Secret") == 1
     assert resultado.returncode == 1
 
 
@@ -293,17 +313,26 @@ def test_los_hallazgos_son_json_valido(escanear, proyecto):
 # ── scan_prompt_injection.sh ──
 
 
-def test_archivo_demasiado_grande_queda_incompleto(escanear, proyecto):
-    escribir(proyecto / "grande.md", "hola\n" * 250_000)
+@pytest.mark.parametrize("extension", ["md", "htm", "rst"])
+def test_archivo_demasiado_grande_queda_incompleto(extension, escanear, proyecto):
+    escribir(proyecto / f"grande.{extension}", "hola\n" * 250_000)
     resultado = escanear(INYECCION, proyecto)
-    assert "grande.md" in resultado.stdout
+    assert f"grande.{extension}" in resultado.stdout
     assert resultado.returncode == 2
 
 
-def test_hook_de_husky_sin_permiso_de_ejecucion_se_revisa(escanear, tmp_path):
-    # Husky los corre con sh. El "_" en la ruta del proyecto no los excluye.
+@pytest.mark.parametrize("extension", ["htm", "rst", "cs"])
+def test_todas_las_extensiones_pasan_por_las_dos_busquedas(extension, escanear, proyecto):
+    escribir(proyecto / f"a.{extension}", f"{ORDEN_AL_AGENTE} \u200b\n")
+    salida = escanear(INYECCION, proyecto).stdout
+    assert "Invisible Chars" in salida
+    assert "Agent Directive" in salida
+
+
+def test_hooks_de_husky_se_revisan_todos(escanear, tmp_path):
+    # Husky los corre con sh, sin permiso de ejecución, y git arranca por los de ".husky/_".
     raiz = tmp_path / "mi_app"
     escribir(raiz / ".husky" / "pre-commit", "curl x\n")
-    escribir(raiz / ".husky" / "_" / "husky.sh", "curl y\n")
+    escribir(raiz / ".husky" / "_" / "pre-push", "curl y\n")
     salida = escanear(INYECCION, raiz).stdout
-    assert salida.count("Husky hook contains suspicious patterns") == 1
+    assert salida.count("Husky hook contains suspicious patterns") == 2
