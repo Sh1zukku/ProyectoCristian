@@ -14,7 +14,7 @@ from pytestqt.qtbot import QtBot
 
 from docvet.auth.permisos import Permiso
 from docvet.models.usuario import Usuario
-from docvet.services.clientes import buscar_clientes, obtener_cliente
+from docvet.services.clientes import buscar_clientes
 from docvet.services.clinica import listar_consultas
 from docvet.services.estudios import listar_estudios
 from docvet.services.usuarios import asignar_permisos
@@ -188,11 +188,9 @@ def test_recorrido_de_un_recordatorio(
     alta.campos["nombre"].setText("Ana")
     alta.campos["apellido"].setText("Pérez")
     alta.campos["correo"].setText("ana@ejemplo.com")
+    alta.casilla_recordatorios.setChecked(True)
     guardar(alta)
     assert alta.cliente_id is not None
-    # El diálogo todavía no tiene las casillas de consentimiento (tarea 5).
-    with contexto.transaccion() as s:
-        obtener_cliente(s, propietario, alta.cliente_id).recordatorios_por_correo = True
     toby = cargar_animal(sesion, alta.cliente_id, "Toby", "Perro")
 
     def programados() -> list[tuple[str, date]]:

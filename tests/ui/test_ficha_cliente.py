@@ -343,3 +343,34 @@ def test_la_tabla_de_animales_no_corta_los_textos_y_ocupa_el_ancho(
     anchos = [tabla.columnWidth(c) for c in range(6)]
     assert all(ancho >= tabla.sizeHintForColumn(c) for c, ancho in enumerate(anchos))
     assert sum(anchos) >= tabla.viewport().width()
+
+
+@pytest.mark.parametrize(
+    ("correo", "whatsapp", "texto"),
+    [
+        (True, True, "Por correo y WhatsApp"),
+        (True, False, "Solo por correo"),
+        (False, True, "Solo por WhatsApp"),
+        (False, False, "No"),
+    ],
+)
+def test_ficha_muestra_recordatorios(
+    qtbot: QtBot,
+    contexto: ContextoApp,
+    ventana: VentanaDePrueba,
+    propietario: Usuario,
+    cliente: Cliente,
+    correo: bool,
+    whatsapp: bool,
+    texto: str,
+):
+    with contexto.transaccion() as s:
+        datos = DatosCliente(
+            nombre="Laura",
+            apellido="Gómez",
+            recordatorios_por_correo=correo,
+            recordatorios_por_whatsapp=whatsapp,
+        )
+        editar_cliente(s, propietario, cliente.id, datos)
+    f = ventana.abrir(propietario).abrir_cliente(cliente.id)
+    assert f.valor_recordatorios.text() == texto

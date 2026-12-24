@@ -47,6 +47,16 @@ _GRUPOS: dict[str, tuple[str, ...]] = {
 _SIN_DATO = "—"
 
 
+def _describir_recordatorios(cliente: Cliente) -> str:
+    if cliente.recordatorios_por_correo and cliente.recordatorios_por_whatsapp:
+        return "Por correo y WhatsApp"
+    if cliente.recordatorios_por_correo:
+        return "Solo por correo"
+    if cliente.recordatorios_por_whatsapp:
+        return "Solo por WhatsApp"
+    return "No"
+
+
 @dataclass(frozen=True)
 class DatosFichaCliente:
     cliente: Cliente
@@ -82,6 +92,9 @@ class FichaCliente(Ficha[DatosFichaCliente]):
             for clave in claves:
                 self.valores[clave] = etiqueta_valor()
                 formulario.addRow(f"{ETIQUETAS_CLIENTE[clave]}:", self.valores[clave])
+            if nombre == "Contacto":
+                self.valor_recordatorios = etiqueta_valor()
+                formulario.addRow("Recordatorios:", self.valor_recordatorios)
             grupos.addWidget(grupo, 1)
 
         self.tabla_animales = crear_tabla(_COLUMNAS)
@@ -119,6 +132,7 @@ class FichaCliente(Ficha[DatosFichaCliente]):
         cliente = datos.cliente
         for clave, etiqueta in self.valores.items():
             etiqueta.setText(getattr(cliente, clave) or _SIN_DATO)
+        self.valor_recordatorios.setText(_describir_recordatorios(cliente))
         motivo = f" — {cliente.motivo_baja}" if cliente.motivo_baja else ""
         self.marca_baja.setText(f"DADO DE BAJA{motivo}")
         self.marca_baja.setVisible(not cliente.activo)
