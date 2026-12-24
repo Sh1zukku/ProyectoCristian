@@ -107,3 +107,73 @@ def test_empaquetado_encuentra_las_migraciones_en_meipass(monkeypatch) -> None:
     config = configuracion_alembic("postgresql+psycopg://x")
     assert config.config_file_name is None
     assert Path(config.get_main_option("script_location")) == RAIZ_DEL_REPO / "migrations"
+
+
+def test_migracion_marca_los_canales_de_clientes_con_recordatorios_vigentes(
+    base_aparte: Engine, url_aparte: str
+) -> None:
+    config = configuracion_alembic(url_aparte)
+    command.upgrade(config, "94ff891aae2b")
+    with base_aparte.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO usuario (id, username, nombre, password_hash) "
+                "VALUES (1, 'vet', 'Vet', 'x')"
+            )
+        )
+        for id_, nombre in [(1, "a"), (2, "b"), (3, "c"), (4, "d")]:
+            c.execute(
+                text("INSERT INTO cliente (id, nombre, apellido) VALUES (:i, :n, 'Pérez')"),
+                {"i": id_, "n": nombre},
+            )
+        for id_ in (1, 2, 3):
+            c.execute(
+                text(
+                    "INSERT INTO paciente (id, cliente_id, nombre, especie) "
+                    "VALUES (:i, :i, 'Tom', 'Felino')"
+                ),
+                {"i": id_},
+            )
+        # (a) vacuna con aviso y próxima dosis mañana.
+        c.execute(
+            text(
+                "INSERT INTO vacuna (paciente_id, nombre_comercial, fecha_aplicacion, "
+                "fecha_proxima_dosis, enviar_recordatorio) "
+                "VALUES (1, 'V', CURRENT_DATE - 30, CURRENT_DATE + 1, true)"
+            )
+        )
+        # (b) consulta con control ayer.
+        c.execute(
+            text(
+                "INSERT INTO consulta (paciente_id, fecha_consulta, veterinario_id, "
+                "motivo_consulta, fecha_control, enviar_recordatorio) "
+                "VALUES (2, CURRENT_DATE - 30, 1, 'm', CURRENT_DATE - 1, true)"
+            )
+        )
+        # (c) desparasitación anulada para mañana.
+        c.execute(
+            text(
+                "INSERT INTO desparasitacion (paciente_id, tipo, marca_comercial, "
+                "principio_activo, fecha_administracion, dosis, fecha_proximo_tratamiento, "
+                "enviar_recordatorio, anulado, motivo_anulacion, anulado_at) "
+                "VALUES (3, 'interna', 'M', 'P', CURRENT_DATE - 30, '1', CURRENT_DATE + 1, "
+                "true, true, 'error', now())"
+            )
+        )
+
+    command.upgrade(config, "head")
+
+    with base_aparte.connect() as c:
+        filas = c.execute(
+            text(
+                "SELECT nombre, recordatorios_por_correo, recordatorios_por_whatsapp, "
+                "telefono_internacional, telefono_alternativo_internacional "
+                "FROM cliente ORDER BY id"
+            )
+        ).all()
+    assert [tuple(fila) for fila in filas] == [
+        ("a", True, True, False, False),
+        ("b", False, False, False, False),
+        ("c", False, False, False, False),
+        ("d", False, False, False, False),
+    ]

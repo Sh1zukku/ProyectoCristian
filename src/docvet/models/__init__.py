@@ -8,9 +8,11 @@ from docvet.models.recordatorios import ConfigRecordatorios, EstadoRecordatorio,
 from docvet.models.respaldo import ConfigRespaldo
 from docvet.models.sanidad import Antirrabica, Desparasitacion, TipoDesparasitacion, Vacuna
 from docvet.models.usuario import PermisoUsuario, Usuario
+from docvet.models.whatsapp import AvisoWhatsapp
 
 __all__ = [
     "Antirrabica",
+    "AvisoWhatsapp",
     "Cliente",
     "ConfigRecordatorios",
     "ConfigRespaldo",

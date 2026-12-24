@@ -137,3 +137,19 @@ def test_fallecido_y_fecha_de_fallecimiento_van_juntos(
         db_session.flush()
 
     assert restriccion_violada(error.value) == CK_FALLECIMIENTO
+
+
+def test_cliente_nuevo_no_acepta_recordatorios(db_session: Session) -> None:
+    cliente = _cliente()
+    db_session.add(cliente)
+    db_session.flush()
+    db_session.refresh(cliente)
+
+    assert cliente.recordatorios_por_correo is False
+    assert cliente.recordatorios_por_whatsapp is False
+    assert cliente.telefono_internacional is False
+    assert cliente.telefono_alternativo_internacional is False
+    assert cliente.acepta_recordatorios is False
+
+    cliente.recordatorios_por_whatsapp = True
+    assert cliente.acepta_recordatorios is True
