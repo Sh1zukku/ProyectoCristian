@@ -22,6 +22,8 @@ from docvet.services.whatsapp import numero_whatsapp
         ("+1 (555) 123-4567", True, "15551234567"),
         ("+12345", True, None),  # menos de 8 dígitos
         ("598 99 123 456", True, None),  # sin +
+        ("+86 15 1234 5678", False, None),  # + de otro país sin la marca
+        ("5491112345678", False, "5491112345678"),
     ],
 )
 def test_numero_whatsapp(texto, internacional, esperado):

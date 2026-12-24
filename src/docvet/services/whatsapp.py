@@ -16,6 +16,9 @@ def numero_whatsapp(texto: str | None, internacional: bool) -> str | None:
         return (
             digitos if (texto or "").strip().startswith("+") and 8 <= len(digitos) <= 15 else None
         )
+    # Un + seguido de otro país no es argentino: no se convierte en otro número.
+    if (texto or "").strip().startswith("+") and not digitos.startswith("54"):
+        return None
     for prefijo in ("0054", "54"):
         if digitos.startswith(prefijo) and len(digitos) > 10:
             digitos = digitos.removeprefix(prefijo)
