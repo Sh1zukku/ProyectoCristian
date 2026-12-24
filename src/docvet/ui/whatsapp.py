@@ -94,11 +94,14 @@ class RecordatoriosDelDiaPestana(QWidget):
         """Cada minuto: si cambió el día, vuelve a «Hoy»; si no, relee las marcas."""
         if not self.isVisible():
             return
+        self._volver_a_hoy_si_cambio_el_dia()
+        self.recargar()
+
+    def _volver_a_hoy_si_cambio_el_dia(self) -> None:
         hoy = self._hoy()
         if hoy != self._ultimo_hoy:
             self._ultimo_hoy = hoy
             self._dia = hoy
-        self.recargar()
 
     def _titulo(self) -> str:
         hoy = self._hoy()
@@ -211,4 +214,5 @@ class RecordatoriosDelDiaPestana(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
+        self._volver_a_hoy_si_cambio_el_dia()
         self.recargar()

@@ -97,6 +97,16 @@ def test_revisar_dia_no_hace_nada_si_no_se_ve(abrir, dias: list[date]):
     assert pestana.dia == date(2026, 12, 23)
 
 
+def test_al_volver_a_la_pestana_tras_cambiar_el_dia_muestra_hoy(abrir, dias: list[date]):
+    dias[0] = date(2026, 12, 23)
+    pestana = abrir()
+    pestana.hide()
+    dias[0] = date(2026, 12, 24)
+    pestana.show()
+    assert pestana.dia == date(2026, 12, 24)
+    assert pestana.titulo_fecha.text() == "Hoy, jueves 24/12/2026"
+
+
 def test_enviar_abre_el_enlace(
     abrir, contexto: ContextoApp, propietario: Usuario, paciente: Paciente, archivos: ArchivosFalsos
 ):
