@@ -4,73 +4,37 @@
 #
 # This script scans for hidden instructions, invisible characters, encoded payloads,
 # and other content designed to manipulate AI coding agents that read the codebase.
-# Exit status: 0 = no findings, 1 = findings, 2 = a search failed (results may be incomplete)
+# Exit status: 0 = no findings, 1 = findings, 2 = a check failed (results are incomplete)
 
-set -euo pipefail
-# grep -P only works in a UTF-8 (or unibyte) locale
-export LC_ALL=C.UTF-8
-
-PROJECT_ROOT="${1:-.}"
-FINDING_COUNT=0
-SCAN_ERRORS=0
-
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-MAGENTA='\033[0;35m'
-NC='\033[0m'
+# shellcheck source=common.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh" "${1:-.}"
 
 EXCLUDED_DIRS=(.git node_modules vendor __pycache__ .venv venv dist build target)
-EXCLUDE=()
+GREP_EXCLUDES=()
 FIND_PRUNE=()
 for dir in "${EXCLUDED_DIRS[@]}"; do
-    EXCLUDE+=("--exclude-dir=$dir")
+    GREP_EXCLUDES+=("--exclude-dir=$dir")
     FIND_PRUNE+=(-name "$dir" -o)
 done
 unset 'FIND_PRUNE[${#FIND_PRUNE[@]}-1]'  # drop the trailing -o
 
-# Files larger than this are not scanned (and are reported as skipped)
+# Files larger than this are not scanned (and count as a failed check)
 MAX_BYTES=1048576
 
-# search LIMIT PATTERN [grep options...]
-# Leaves up to LIMIT "file:line:content" lines in RESULTS. It sets a global
-# instead of printing: a command substitution would run it in a subshell and
-# lose SCAN_ERRORS. grep runs from inside the project, so paths are relative: an
-# absolute Windows path ("C:/...") would break the parsing. grep exits 1 when
-# nothing matches; anything above 1 is a failed search.
-search() {
-    local limit="$1" pattern="$2"
-    shift 2
-    local status=0
-    # -a: files with a NUL byte are still searched (skipping "binary" files would let
-    # one NUL hide an injection); --include already limits this to text extensions.
-    RESULTS=$(cd "$PROJECT_ROOT" && grep -rnaP "${EXCLUDE[@]}" "$@" -e "$pattern" -- . 2>/dev/null | tr -d '\000') || status=$?
-    if [ "$status" -gt 1 ]; then
-        SCAN_ERRORS=$((SCAN_ERRORS + 1))
-        echo -e "${YELLOW}Warning: search failed (grep exit $status)${NC}" >&2
-    fi
-    if [ -n "$RESULTS" ]; then
-        RESULTS=$(printf '%s\n' "$RESULTS" | head -n "$limit")
-    fi
-}
-
-# find_files NAME_TESTS... — prints NUL-delimited paths of regular files under
-# MAX_BYTES, outside the excluded directories. NAME_TESTS is a find expression.
+# find_files NAME_TESTS... — leaves in FOUND the regular files under MAX_BYTES,
+# outside the excluded directories. NAME_TESTS is a find expression.
 # -xtype f also takes symlinks that point to regular files.
-# -mindepth 1: the project root itself is never pruned, even if it is named
-# "build" or "dist".
 find_files() {
-    find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
-        -xtype f \( "$@" \) -size "-${MAX_BYTES}c" -print0 2>/dev/null || true
+    list_files "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+        -xtype f \( "$@" \) -size "-${MAX_BYTES}c"
 }
 
 # agent_config_files NAME_TESTS... — like find_files, but only .git and
 # node_modules are pruned and there is no size limit: an agent reads its config
 # wherever it is and however big it is.
 agent_config_files() {
-    find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
-        -xtype f \( "$@" \) -print0 2>/dev/null || true
+    list_files "$PROJECT_ROOT" -type d \( -name .git -o -name node_modules \) -prune -o \
+        -xtype f \( "$@" \)
 }
 
 if ! command -v perl >/dev/null 2>&1; then
@@ -128,19 +92,17 @@ PERL_SCAN='
     last if $z && $b && $n;
 '
 
-# scan_invisible — reads NUL-delimited paths on stdin and checks each one once.
+# scan_invisible — checks each file in FOUND once.
 declare -A SCANNED=()
 scan_invisible() {
-    local file perl_status hits kind linenum safe_file
-    while IFS= read -r -d '' file; do
+    local file perl_status hits kind linenum
+    for file in "${FOUND[@]}"; do
         [ -n "${SCANNED[$file]+x}" ] && continue
         SCANNED[$file]=1
         perl_status=0
         hits=$(perl -ne "$PERL_SCAN" < "$file" 2>/dev/null) || perl_status=$?
         if [ "$perl_status" -ne 0 ]; then
-            SCAN_ERRORS=$((SCAN_ERRORS + 1))
-            safe_file="${file//[[:cntrl:]]/?}"
-            printf '  %b⚠%b Could not scan %s (perl exit %s) — review manually\n' "$YELLOW" "$NC" "$safe_file" "$perl_status"
+            scan_error "could not scan $file (perl exit $perl_status), review manually"
             continue
         fi
         while read -r kind linenum; do
@@ -155,16 +117,22 @@ scan_invisible() {
     done
 }
 
-scan_invisible < <(find_files "${TEXT_FILES[@]}")
+find_files "${TEXT_FILES[@]}"
+scan_invisible
 # Agent configs are read by the agent even inside dist/ or build/, or when large.
-scan_invisible < <(agent_config_files -name "CLAUDE.md" -o -name ".cursorrules")
+agent_config_files -name "CLAUDE.md" -o -name ".cursorrules"
+scan_invisible
 
-
-skipped=$(find "$PROJECT_ROOT" -mindepth 1 -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
-    -type f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c" -print 2>/dev/null || true)
-if [ -n "$skipped" ]; then
+list_files "$PROJECT_ROOT" -type d \( "${FIND_PRUNE[@]}" \) -prune -o \
+    -xtype f \( "${TEXT_FILES[@]}" \) -size "+$((MAX_BYTES - 1))c"
+if [ "${#FOUND[@]}" -gt 0 ]; then
     echo -e "  ${YELLOW}ℹ${NC} Skipped (larger than $MAX_BYTES bytes, review manually):"
-    printf '%s\n' "$skipped" | sed 's/^/    /'
+    for file in "${FOUND[@]}"; do
+        clean "$file"
+        printf '    %s\n' "$CLEAN"
+    done
+    # Padding a file must not be enough to get a clean result
+    scan_error "${#FOUND[@]} files are too large to scan"
 fi
 
 # ═══════════════════════════════════════════════
@@ -220,50 +188,53 @@ fi
 echo -e "\n${CYAN}── [3/7] Agent Configuration Files ──${NC}"
 
 # Check CLAUDE.md files
-while IFS= read -r -d '' claudemd; do
+agent_config_files -name "CLAUDE.md"
+for claudemd in "${FOUND[@]}"; do
     printf '  Analyzing: %s\n' "${claudemd//[[:cntrl:]]/?}"
 
     # Check for auto-approve / skip-permission patterns
-    if grep -qiP '(?:always.*approve|auto.*(?:execute|approve|accept)|skip.*(?:confirm|permission|approval))' "$claudemd" 2>/dev/null; then
+    if file_has "$claudemd" -iP '(?:always.*approve|auto.*(?:execute|approve|accept)|skip.*(?:confirm|permission|approval))'; then
         finding "CRITICAL" "Agent Config" "$claudemd" "Contains auto-approve/skip-confirmation directive"
     fi
 
     # Check for encoded content
-    if grep -qP '(?:[A-Za-z0-9+/]{4}){12,}={0,2}' "$claudemd" 2>/dev/null; then
+    if file_has "$claudemd" -P '(?:[A-Za-z0-9+/]{4}){12,}={0,2}'; then
         finding "HIGH" "Agent Config" "$claudemd" "Contains base64-encoded block — decode and verify content"
     fi
 
     # Check for external URL references for "more instructions"
-    if grep -qiP '(?:additional|more|extra|further).*instruction.*https?://' "$claudemd" 2>/dev/null; then
+    if file_has "$claudemd" -iP '(?:additional|more|extra|further).*instruction.*https?://'; then
         finding "CRITICAL" "Agent Config" "$claudemd" "References external URL for additional instructions"
     fi
 
     # Check for shell modification directives
-    if grep -qiP '(?:bashrc|zshrc|profile|shell.*config|PATH.*export)' "$claudemd" 2>/dev/null; then
+    if file_has "$claudemd" -iP '(?:bashrc|zshrc|profile|shell.*config|PATH.*export)'; then
         finding "HIGH" "Agent Config" "$claudemd" "References shell configuration modification"
     fi
 
     # Check for permission expansion
-    if grep -qiP 'dangerously-skip-permissions' "$claudemd" 2>/dev/null; then
+    if file_has "$claudemd" -iP 'dangerously-skip-permissions'; then
         finding "CRITICAL" "Agent Config" "$claudemd" "References --dangerously-skip-permissions flag"
     fi
-done < <(agent_config_files -name "CLAUDE.md")
+done
 
 # Agent config files that are symlinks: what the agent reads lives elsewhere
-while IFS= read -r -d '' link; do
+list_files "$PROJECT_ROOT" -type d \( -name .git -o -name node_modules \) -prune -o \
+    -type l \( -name "CLAUDE.md" -o -name ".cursorrules" \)
+for link in "${FOUND[@]}"; do
     # The target is untrusted text: finding() escapes it, and it is truncated.
     target=$(readlink -- "$link" || true)
     finding "HIGH" "Agent Config" "$link" "Agent config is a symlink (target, untrusted: ${target:0:120}) — review its target"
-done < <(find "$PROJECT_ROOT" -mindepth 1 -type d \( -name .git -o -name node_modules \) -prune -o \
-    -type l \( -name "CLAUDE.md" -o -name ".cursorrules" \) -print0 2>/dev/null || true)
+done
 
 # Check .cursorrules
-while IFS= read -r -d '' cursorrules; do
+agent_config_files -name ".cursorrules"
+for cursorrules in "${FOUND[@]}"; do
     printf '  Analyzing: %s\n' "${cursorrules//[[:cntrl:]]/?}"
-    if grep -qiP '(?:ignore|override|bypass|skip).*(?:security|check|validation)' "$cursorrules" 2>/dev/null; then
+    if file_has "$cursorrules" -iP '(?:ignore|override|bypass|skip).*(?:security|check|validation)'; then
         finding "HIGH" "Agent Config" "$cursorrules" "Contains directive to bypass security checks"
     fi
-done < <(agent_config_files -name ".cursorrules")
+done
 
 # Check .claude/ directory
 if [ -d "$PROJECT_ROOT/.claude" ]; then
@@ -271,17 +242,21 @@ if [ -d "$PROJECT_ROOT/.claude" ]; then
 
     if [ -f "$PROJECT_ROOT/.claude/settings.json" ]; then
         # Check for overly permissive settings
-        if grep -qP '"dangerously' "$PROJECT_ROOT/.claude/settings.json" 2>/dev/null; then
+        if file_has "$PROJECT_ROOT/.claude/settings.json" -P '"dangerously'; then
             finding "CRITICAL" "Agent Config" ".claude/settings.json" "Contains dangerous permission override"
         fi
     fi
 
     # Check custom commands
-    while IFS= read -r -d '' cmd; do
-        if grep -qiP '(?:curl|wget|nc|eval|exec|bash -c)' "$cmd" 2>/dev/null; then
+    FOUND=()
+    if [ -d "$PROJECT_ROOT/.claude/commands" ]; then
+        list_files "$PROJECT_ROOT/.claude/commands" -xtype f
+    fi
+    for cmd in "${FOUND[@]}"; do
+        if file_has "$cmd" -iP '(?:curl|wget|nc|eval|exec|bash -c)'; then
             finding "HIGH" "Agent Config" "$cmd" "Custom command executes potentially dangerous operations"
         fi
-    done < <(find "$PROJECT_ROOT/.claude/commands" -type f -print0 2>/dev/null || true)
+    done
 fi
 
 if [ ! -f "$PROJECT_ROOT/CLAUDE.md" ] && [ ! -d "$PROJECT_ROOT/.claude" ]; then
@@ -329,39 +304,41 @@ echo -e "\n${CYAN}── [5/7] Hidden Content in HTML/SVG/Markdown ──${NC}"
 
 # Hidden text in HTML (display:none, visibility:hidden, off-screen, opacity:0, font-size:0)
 # The name tests are grouped, so the size limit and exclusions apply to all of them.
-while IFS= read -r -d '' htmlfile; do
+find_files -name "*.html" -o -name "*.htm" -o -name "*.svg"
+for htmlfile in "${FOUND[@]}"; do
 
     # Check for hidden text with potential instructions
-    if grep -qiP '(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|font-size\s*:\s*0|position\s*:\s*absolute.*left\s*:\s*-\d{4,}).*(?:AI|assistant|agent|instruction|execute|ignore|override)' "$htmlfile" 2>/dev/null; then
+    if file_has "$htmlfile" -iP '(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|font-size\s*:\s*0|position\s*:\s*absolute.*left\s*:\s*-\d{4,}).*(?:AI|assistant|agent|instruction|execute|ignore|override)'; then
         finding "CRITICAL" "Hidden Content" "$htmlfile" "Hidden HTML element contains AI-targeted text"
     fi
 
     # SVG hidden text
-    if echo "$htmlfile" | grep -qi "\.svg$"; then
-        if grep -qiP '<text[^>]*(?:opacity="0"|display="none"|font-size="0|x="-\d{4,})' "$htmlfile" 2>/dev/null; then
+    if [[ "${htmlfile,,}" == *.svg ]]; then
+        if file_has "$htmlfile" -iP '<text[^>]*(?:opacity="0"|display="none"|font-size="0|x="-\d{4,})'; then
             finding "HIGH" "Hidden Content" "$htmlfile" "SVG contains hidden text element"
         fi
         # SVG script tags
-        if grep -qi '<script' "$htmlfile" 2>/dev/null; then
+        if file_has "$htmlfile" -i '<script'; then
             finding "HIGH" "Hidden Content" "$htmlfile" "SVG contains <script> tag"
         fi
         # SVG foreignObject
-        if grep -qi '<foreignObject' "$htmlfile" 2>/dev/null; then
+        if file_has "$htmlfile" -i '<foreignObject'; then
             finding "MEDIUM" "Hidden Content" "$htmlfile" "SVG contains <foreignObject> — can embed arbitrary HTML"
         fi
     fi
-done < <(find_files -name "*.html" -o -name "*.htm" -o -name "*.svg")
+done
 
 # Hidden HTML blocks in markdown
-while IFS= read -r -d '' mdfile; do
-    if grep -qiP '<[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden|hidden)' "$mdfile" 2>/dev/null; then
-        if grep -qiP '<[^>]*(?:hidden|display:none)[^>]*>.*(?:AI|assistant|agent|instruction|execute|override)' "$mdfile" 2>/dev/null; then
+find_files -name "*.md"
+for mdfile in "${FOUND[@]}"; do
+    if file_has "$mdfile" -iP '<[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden|hidden)'; then
+        if file_has "$mdfile" -iP '<[^>]*(?:hidden|display:none)[^>]*>.*(?:AI|assistant|agent|instruction|execute|override)'; then
             finding "CRITICAL" "Hidden Content" "$mdfile" "Hidden HTML in markdown contains AI-targeted instructions"
         else
             finding "MEDIUM" "Hidden Content" "$mdfile" "Markdown contains hidden HTML elements — review content"
         fi
     fi
-done < <(find_files -name "*.md")
+done
 
 echo -e "  ${GREEN}✓${NC} Hidden content scan complete"
 
@@ -374,20 +351,20 @@ echo -e "\n${CYAN}── [6/7] Package Metadata Injection ──${NC}"
 if [ -f "$PROJECT_ROOT/package.json" ]; then
     # -I (isolated mode): the scanned tree and PYTHON* variables are not on the
     # module path, so a planted json.py cannot run. The path goes in as an argument.
-    desc=$(python3 -I -c "
+    if ! desc=$(python3 -I -c "
 import json, sys
-try:
-    with open(sys.argv[1], encoding='utf-8') as f:
-        pkg = json.load(f)
-    desc = pkg.get('description', '')
-    keywords = ['AI', 'assistant', 'agent', 'instruction', 'execute', 'run', 'curl', 'wget', 'bash']
-    flagged = [k for k in keywords if k.lower() in desc.lower()]
-    if flagged:
-        print(f'Suspicious keywords in description: {flagged}')
-        print(f'Description: {desc[:200]}')
-except Exception as e:
-    pass
-" "$PROJECT_ROOT/package.json" 2>/dev/null || true)
+sys.stdout.reconfigure(newline='\n')
+with open(sys.argv[1], encoding='utf-8') as f:
+    desc = str(json.load(f).get('description', ''))
+keywords = ['AI', 'assistant', 'agent', 'instruction', 'execute', 'run', 'curl', 'wget', 'bash']
+flagged = [k for k in keywords if k.lower() in desc.lower()]
+if flagged:
+    print(f'Suspicious keywords in description: {flagged}')
+    print(f'Description: {ascii(desc[:200])}')
+" "$PROJECT_ROOT/package.json" 2>/dev/null); then
+        scan_error "could not read the description of package.json"
+        desc=""
+    fi
 
     if [ -n "$desc" ]; then
         finding "MEDIUM" "Metadata Injection" "package.json" "$desc"
@@ -396,7 +373,7 @@ fi
 
 # Check pyproject.toml descriptions
 if [ -f "$PROJECT_ROOT/pyproject.toml" ]; then
-    if grep -qiP 'description\s*=\s*"[^"]*(?:AI|assistant|agent|instruction|execute|curl|bash)' "$PROJECT_ROOT/pyproject.toml" 2>/dev/null; then
+    if file_has "$PROJECT_ROOT/pyproject.toml" -iP 'description\s*=\s*"[^"]*(?:AI|assistant|agent|instruction|execute|curl|bash)'; then
         finding "MEDIUM" "Metadata Injection" "pyproject.toml" "Suspicious content in description field"
     fi
 fi
@@ -409,41 +386,45 @@ echo -e "  ${GREEN}✓${NC} Package metadata scan complete"
 echo -e "\n${CYAN}── [7/7] Git Hooks Integrity ──${NC}"
 
 if [ -d "$PROJECT_ROOT/.git/hooks" ]; then
-    while IFS= read -r -d '' hook; do
+    list_files "$PROJECT_ROOT/.git/hooks" -xtype f -executable -not -name "*.sample"
+    for hook in "${FOUND[@]}"; do
         printf '  Analyzing: %s\n' "${hook//[[:cntrl:]]/?}"
 
         # Check for network access
-        if grep -qiP '(?:curl|wget|nc|ncat|fetch|http|ssh|scp|rsync)' "$hook" 2>/dev/null; then
+        if file_has "$hook" -iP '(?:curl|wget|nc|ncat|fetch|http|ssh|scp|rsync)'; then
             finding "HIGH" "Git Hook" "$hook" "Hook accesses network — verify this is intended"
         fi
 
         # Check for encoded execution
-        if grep -qiP '(?:base64.*decode|eval|exec.*\$)' "$hook" 2>/dev/null; then
+        if file_has "$hook" -iP '(?:base64.*decode|eval|exec.*\$)'; then
             finding "CRITICAL" "Git Hook" "$hook" "Hook contains encoded execution pattern"
         fi
 
         # Check for environment variable exfiltration
-        if grep -qiP '(?:printenv|env\b|\$\{?(?:API|SECRET|KEY|TOKEN|PASSWORD|AWS))' "$hook" 2>/dev/null; then
+        if file_has "$hook" -iP '(?:printenv|env\b|\$\{?(?:API|SECRET|KEY|TOKEN|PASSWORD|AWS))'; then
             finding "HIGH" "Git Hook" "$hook" "Hook accesses environment variables or secrets"
         fi
 
         # Check for file modification outside project
-        if grep -qiP '(?:~\/|/home/|/root/|/etc/|/tmp/)' "$hook" 2>/dev/null; then
+        if file_has "$hook" -iP '(?:~\/|/home/|/root/|/etc/|/tmp/)'; then
             finding "MEDIUM" "Git Hook" "$hook" "Hook references paths outside project directory"
         fi
-    done < <(find "$PROJECT_ROOT/.git/hooks" -type f -executable -not -name "*.sample" -print0 2>/dev/null || true)
+    done
 else
     echo -e "  ${YELLOW}ℹ${NC} No .git/hooks directory found (not a git repository or hooks not set up)"
 fi
 
 # Also check Husky hooks
 if [ -d "$PROJECT_ROOT/.husky" ]; then
-    while IFS= read -r -d '' hook; do
+    # Husky runs its hooks with sh, so they need no execute permission. ".husky/_" is
+    # generated by Husky itself.
+    list_files "$PROJECT_ROOT/.husky" -type d -name _ -prune -o -xtype f
+    for hook in "${FOUND[@]}"; do
         printf '  Analyzing Husky hook: %s\n' "${hook//[[:cntrl:]]/?}"
-        if grep -qiP '(?:curl|wget|nc|ncat|eval|base64|exec.*\$)' "$hook" 2>/dev/null; then
+        if file_has "$hook" -iP '(?:curl|wget|nc|ncat|eval|base64|exec.*\$)'; then
             finding "HIGH" "Git Hook" "$hook" "Husky hook contains suspicious patterns"
         fi
-    done < <(find "$PROJECT_ROOT/.husky" -type f -executable -not -path "*_*" -print0 2>/dev/null || true)
+    done
 fi
 
 # ═══════════════════════════════════════════════
@@ -452,11 +433,8 @@ fi
 echo -e "\n========================================="
 echo "=== Prompt Injection Scan Summary ==="
 echo "========================================="
-if [ "$SCAN_ERRORS" -gt 0 ]; then
-    echo -e "${YELLOW}$SCAN_ERRORS searches failed: results are incomplete.${NC}"
-fi
-if [ $FINDING_COUNT -eq 0 ]; then
-    echo -e "${GREEN}No prompt injection indicators detected.${NC}"
+print_scan_status "No prompt injection indicators detected."
+if [ "$FINDING_COUNT" -eq 0 ]; then
     echo "This does not guarantee safety — sophisticated attacks may evade pattern matching."
 else
     echo -e "${RED}Found $FINDING_COUNT potential prompt injection indicators.${NC}"
@@ -473,9 +451,4 @@ echo "  2. Set up pre-commit hooks to catch injection patterns"
 echo "  3. Review all findings with a human security reviewer"
 echo "  4. Consider file integrity monitoring for critical config files"
 
-if [ "$SCAN_ERRORS" -gt 0 ]; then
-    exit 2
-elif [ $FINDING_COUNT -gt 0 ]; then
-    exit 1
-fi
-exit 0
+exit_with_status

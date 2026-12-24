@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # scan_dependencies.sh — Audit dependencies for security issues
 # Usage: bash scan_dependencies.sh [project_root]
+# Exit status: 0 = no findings, 1 = findings, 2 = a check failed (results are incomplete)
 
-set -euo pipefail
-# grep -P only works in a UTF-8 (or unibyte) locale
-export LC_ALL=C.UTF-8
+# shellcheck source=common.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/common.sh" "${1:-.}"
 
-PROJECT_ROOT="${1:-.}"
-FINDING_COUNT=0
-
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-NC='\033[0m'
+# print_lines — prints the first 10 lines of RESULTS as data.
+print_lines() {
+    local line lines=()
+    mapfile -t -n 10 lines <<< "$RESULTS"
+    for line in "${lines[@]}"; do
+        clean "$line"
+        printf '    %s\n' "$CLEAN"
+    done
+}
 
 echo "=== Security Review: Dependency & Supply Chain Scanner ==="
 echo "Project: $PROJECT_ROOT"
@@ -73,7 +74,7 @@ check_lockfile "composer.json" "composer.lock" "PHP"
 # ── Check .gitignore for lockfiles (they should NOT be ignored) ──
 if [ -f "$PROJECT_ROOT/.gitignore" ]; then
     for lockfile in "package-lock.json" "yarn.lock" "pnpm-lock.yaml" "Cargo.lock" "go.sum" "Gemfile.lock" "composer.lock" "poetry.lock"; do
-        if grep -q "$lockfile" "$PROJECT_ROOT/.gitignore" 2>/dev/null; then
+        if file_has "$PROJECT_ROOT/.gitignore" -F "$lockfile"; then
             echo -e "  ${RED}✗ HIGH:${NC} $lockfile is in .gitignore — lockfiles should be committed"
             FINDING_COUNT=$((FINDING_COUNT + 1))
         fi
@@ -86,30 +87,30 @@ echo -e "\n${CYAN}[3/6] Analyzing version pinning...${NC}"
 if [ -f "$PROJECT_ROOT/package.json" ]; then
     echo "  Node.js dependencies:"
     # Check for wildcard/loose versions
-    wildcards=$(grep -P '"[*]"|"latest"|">=\d' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
-    if [ "$wildcards" -gt 0 ]; then
-        echo -e "  ${RED}✗ HIGH:${NC} Found $wildcards wildcard/loose version ranges in package.json"
-        grep -nP '"[*]"|"latest"|">=\d' "$PROJECT_ROOT/package.json" 2>/dev/null | head -10 || true
-        FINDING_COUNT=$((FINDING_COUNT + wildcards))
+    file_lines "$PROJECT_ROOT/package.json" -nP '"[*]"|"latest"|">=\d'
+    if [ "$MATCH_COUNT" -gt 0 ]; then
+        echo -e "  ${RED}✗ HIGH:${NC} Found $MATCH_COUNT wildcard/loose version ranges in package.json"
+        print_lines
+        FINDING_COUNT=$((FINDING_COUNT + MATCH_COUNT))
     else
         echo -e "  ${GREEN}✓${NC} No wildcard versions detected"
     fi
 
     # Check for 0.x with caret (unstable semver)
-    unstable=$(grep -P '"\^0\.' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
-    if [ "$unstable" -gt 0 ]; then
-        echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Found $unstable dependencies on ^0.x (unstable semver range)"
+    file_lines "$PROJECT_ROOT/package.json" -P '"\^0\.'
+    if [ "$MATCH_COUNT" -gt 0 ]; then
+        echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Found $MATCH_COUNT dependencies on ^0.x (unstable semver range)"
         FINDING_COUNT=$((FINDING_COUNT + 1))
     fi
 fi
 
 if [ -f "$PROJECT_ROOT/requirements.txt" ]; then
     echo "  Python dependencies:"
-    unpinned=$(grep -P '^[a-zA-Z]' "$PROJECT_ROOT/requirements.txt" | grep -vP '==\d' 2>/dev/null | wc -l || true)
-    if [ "$unpinned" -gt 0 ]; then
-        echo -e "  ${RED}✗ HIGH:${NC} Found $unpinned unpinned dependencies in requirements.txt"
-        grep -P '^[a-zA-Z]' "$PROJECT_ROOT/requirements.txt" | grep -vP '==\d' 2>/dev/null | head -10 || true
-        FINDING_COUNT=$((FINDING_COUNT + unpinned))
+    file_lines "$PROJECT_ROOT/requirements.txt" -P '^[a-zA-Z](?!.*==\d)'
+    if [ "$MATCH_COUNT" -gt 0 ]; then
+        echo -e "  ${RED}✗ HIGH:${NC} Found $MATCH_COUNT unpinned dependencies in requirements.txt"
+        print_lines
+        FINDING_COUNT=$((FINDING_COUNT + MATCH_COUNT))
     else
         echo -e "  ${GREEN}✓${NC} All Python dependencies appear pinned"
     fi
@@ -118,48 +119,74 @@ fi
 # ── Run native audit tools ──
 echo -e "\n${CYAN}[4/6] Running vulnerability audit...${NC}"
 
-if [[ " ${ECOSYSTEMS[*]} " == *" nodejs "* ]] && command -v npm &>/dev/null; then
-    echo "  Running npm audit..."
-    # npm runs inside the project; Python does not. Python also runs isolated (-I):
-    # neither the current directory nor PYTHON* variables go on its module path,
-    # so a planted json.py in the scanned tree cannot run.
-    audit_json=$(cd "$PROJECT_ROOT" && npm audit --production --json 2>/dev/null || true)
-    printf '%s' "$audit_json" | python3 -I -c "
+# Python runs isolated (-I): neither the current directory nor PYTHON* variables go
+# on its module path, so a planted json.py in the scanned tree cannot run.
+# It prints "<critical + high>" and then the report. Anything that is not a full
+# audit result (npm reports its own errors as JSON too) is a failure, not zero.
+AUDIT_REPORT='
 import json, sys
-try:
-    data = json.load(sys.stdin)
-    vulns = data.get('vulnerabilities', {})
-    critical = sum(1 for v in vulns.values() if v.get('severity') == 'critical')
-    high = sum(1 for v in vulns.values() if v.get('severity') == 'high')
-    moderate = sum(1 for v in vulns.values() if v.get('severity') == 'moderate')
-    print(f'  npm audit: {critical} critical, {high} high, {moderate} moderate')
-    if critical + high > 0:
-        for name, info in vulns.items():
-            if info.get('severity') in ('critical', 'high'):
-                print(f'    - {name}: {info.get(\"severity\",\"?\")} — {info.get(\"via\", [{}])}')
-except:
-    print('  npm audit: could not parse results')
-" 2>/dev/null || echo "  npm audit: not available or failed"
-fi
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+vulns = json.load(sys.stdin.buffer)["vulnerabilities"]
+def named(*severities):
+    return [(n, v) for n, v in vulns.items() if v["severity"] in severities]
+critical, high, moderate = (len(named(s)) for s in ("critical", "high", "moderate"))
+print(critical + high)
+print(f"npm audit: {critical} critical, {high} high, {moderate} moderate")
+for name, info in named("critical", "high"):
+    print(ascii(name)[1:-1], info["severity"], ascii(info.get("via", "?")), sep=" - ")
+'
+
+run_npm_audit() {
+    local file audit_json report
+    echo "  Running npm audit..."
+    # npm expands ${VARIABLES} in the .npmrc of the project, so a hostile one could
+    # send secrets from the environment to its own registry. The audit only needs
+    # these files, so it runs on a copy without .npmrc.
+    AUDIT_DIR=$(mktemp -d)
+    trap 'rm -rf -- "$AUDIT_DIR"' EXIT
+    for file in package.json package-lock.json npm-shrinkwrap.json; do
+        if [ -f "$PROJECT_ROOT/$file" ]; then
+            cp -- "$PROJECT_ROOT/$file" "$AUDIT_DIR/$file" || return 1
+        fi
+    done
+    # npm audit also exits 1 when it finds vulnerabilities: its JSON decides
+    audit_json=$(cd -- "$AUDIT_DIR" && npm audit --production --json 2>/dev/null || true)
+    report=$(printf '%s' "$audit_json" | python3 -I -c "$AUDIT_REPORT" 2>/dev/null) || return 1
+    FINDING_COUNT=$((FINDING_COUNT + ${report%%$'\n'*}))
+    printf '%s\n' "${report#*$'\n'}" | sed 's/^/  /'
+}
+
+for ecosystem in "${ECOSYSTEMS[@]}"; do
+    if [ "$ecosystem" != nodejs ]; then
+        echo -e "  ${YELLOW}ℹ${NC} $ecosystem: no vulnerability audit here, run its own tool"
+    elif ! command -v npm &>/dev/null; then
+        scan_error "npm is not installed: Node.js vulnerabilities were not checked"
+    elif ! run_npm_audit; then
+        scan_error "npm audit failed: Node.js vulnerabilities were not checked"
+    fi
+done
 
 # ── Check for post-install scripts ──
 echo -e "\n${CYAN}[5/6] Checking for suspicious install scripts...${NC}"
 
 if [ -f "$PROJECT_ROOT/package.json" ]; then
     # -I (isolated mode) and the path as an argument, never written into the code.
-    postinstall=$(python3 -I -c "
+    # ascii() escapes control characters, so a script cannot forge the report.
+    if ! postinstall=$(python3 -I -c "
 import json, sys
+sys.stdout.reconfigure(newline='\n')
 with open(sys.argv[1], encoding='utf-8') as f:
     pkg = json.load(f)
-scripts = pkg.get('scripts', {})
-dangerous = {k:v for k,v in scripts.items() if k in ('postinstall','preinstall','install','prepare') and any(x in v for x in ['curl','wget','sh ','bash ','eval','exec','nc ','http'])}
-for k,v in dangerous.items():
-    print(f'  CRITICAL: {k}: {v}')
-" "$PROJECT_ROOT/package.json" 2>/dev/null || true)
-
-    if [ -n "$postinstall" ]; then
-        echo -e "  ${RED}$postinstall${NC}"
-        FINDING_COUNT=$((FINDING_COUNT + 1))
+for k, v in pkg.get('scripts', {}).items():
+    if k in ('postinstall','preinstall','install','prepare') and any(x in v for x in ['curl','wget','sh ','bash ','eval','exec','nc ','http']):
+        print(f'{k}: {ascii(v)[1:-1]}')
+" "$PROJECT_ROOT/package.json" 2>/dev/null); then
+        scan_error "could not read the scripts of package.json"
+    elif [ -n "$postinstall" ]; then
+        while IFS= read -r script; do
+            printf '  %bCRITICAL: %s%b\n' "$RED" "$script" "$NC"
+            FINDING_COUNT=$((FINDING_COUNT + 1))
+        done <<< "$postinstall"
     else
         echo -e "  ${GREEN}✓${NC} No suspicious install scripts in package.json"
     fi
@@ -169,25 +196,25 @@ fi
 echo -e "\n${CYAN}[6/6] Checking for dependency confusion risks...${NC}"
 
 if [ -f "$PROJECT_ROOT/.npmrc" ]; then
-    if grep -q "registry=" "$PROJECT_ROOT/.npmrc"; then
+    if file_has "$PROJECT_ROOT/.npmrc" -G "registry="; then
         echo -e "  ${GREEN}✓${NC} Custom registry configured in .npmrc"
         # Check if scoped packages are properly configured
-        if grep -qP '@[a-z]+:registry=' "$PROJECT_ROOT/.npmrc"; then
+        if file_has "$PROJECT_ROOT/.npmrc" -P '@[a-z]+:registry='; then
             echo -e "  ${GREEN}✓${NC} Scoped registry configuration found"
         fi
     fi
 elif [ -f "$PROJECT_ROOT/package.json" ]; then
     # Check if there are scoped private packages without .npmrc
-    has_private=$(grep -P '"@[a-z]+/' "$PROJECT_ROOT/package.json" 2>/dev/null | wc -l || true)
-    if [ "$has_private" -gt 0 ]; then
+    file_lines "$PROJECT_ROOT/package.json" -P '"@[a-z]+/'
+    if [ "$MATCH_COUNT" -gt 0 ]; then
         echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Found scoped packages but no .npmrc with registry config"
         echo "    This may be fine if using public scopes, but verify for private packages"
         FINDING_COUNT=$((FINDING_COUNT + 1))
     fi
 fi
 
-if [ -f "$PROJECT_ROOT/pip.conf" ] || [ -f "$PROJECT_ROOT/setup.cfg" ]; then
-    if grep -q "extra-index-url" "$PROJECT_ROOT/pip.conf" 2>/dev/null; then
+if [ -f "$PROJECT_ROOT/pip.conf" ]; then
+    if file_has "$PROJECT_ROOT/pip.conf" -G "extra-index-url"; then
         echo -e "  ${YELLOW}⚠ MEDIUM:${NC} Using extra-index-url — verify private packages can't be squatted on PyPI"
         FINDING_COUNT=$((FINDING_COUNT + 1))
     fi
@@ -195,9 +222,10 @@ fi
 
 # ── Summary ──
 echo -e "\n=== Summary ==="
-if [ $FINDING_COUNT -eq 0 ]; then
-    echo -e "${GREEN}No supply chain issues detected.${NC}"
-else
+print_scan_status "No supply chain issues detected."
+if [ "$FINDING_COUNT" -gt 0 ]; then
     echo -e "${RED}Found $FINDING_COUNT potential supply chain issues.${NC}"
 fi
 echo "Recommendation: Run dedicated tools (npm audit, pip-audit, cargo audit) for comprehensive vulnerability data."
+
+exit_with_status
