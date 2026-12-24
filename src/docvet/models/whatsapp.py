@@ -15,7 +15,7 @@ class AvisoWhatsapp(TimestampMixin, AuditoriaMixin, Base):
     """La marca «Enviado» de un cliente para los avisos de una fecha."""
 
     __tablename__ = "aviso_whatsapp"
-    __table_args__ = (UniqueConstraint("cliente_id", "fecha", name="cliente_fecha"),)
+    __table_args__ = (UniqueConstraint("cliente_id", "fecha", name=UQ_AVISO_CLIENTE_FECHA),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     cliente_id: Mapped[int] = mapped_column(ForeignKey("cliente.id"), index=True)
