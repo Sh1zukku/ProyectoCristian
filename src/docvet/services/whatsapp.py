@@ -75,7 +75,7 @@ def _sin_acentos(texto: str) -> str:
     return "".join(c for c in descompuesto if not unicodedata.combining(c))
 
 
-def _orden_cliente(aviso: "AvisoCliente") -> tuple[str, str, int]:
+def _orden_cliente(aviso: AvisoCliente) -> tuple[str, str, int]:
     apellido, _, nombre = aviso.cliente.partition(", ")
     return _sin_acentos(apellido), _sin_acentos(nombre), aviso.cliente_id
 
