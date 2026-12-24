@@ -23,6 +23,7 @@ from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosConsulta
 from docvet.services.registros_medicos import (
+    exigir_consentimiento,
     marcar_anulado,
     paciente_para_cargar,
     validar_fecha_en_vida,
@@ -37,6 +38,7 @@ def registrar_consulta(
     actor = _exigir(session, actor, Permiso.CLINICA_EDITAR)
     paciente = paciente_para_cargar(session, paciente_id)
     validar_fecha_en_vida(paciente, datos.fecha_consulta, _QUE_FECHA)
+    exigir_consentimiento(paciente, datos.enviar_recordatorio, datos.fecha_control)
     _validar_veterinario(session, datos.veterinario_id)
     consulta = Consulta(paciente=paciente, created_by=actor.id, updated_by=actor.id)
     _aplicar(consulta, datos)
@@ -70,6 +72,7 @@ def editar_consulta(
         )
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     validar_fecha_en_vida(paciente, datos.fecha_consulta, _QUE_FECHA)
+    exigir_consentimiento(paciente, datos.enviar_recordatorio, datos.fecha_control)
     if datos.veterinario_id != consulta.veterinario_id:
         _validar_veterinario(session, datos.veterinario_id)
     _aplicar(consulta, datos)

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
 from docvet.errores import (
+    ClienteSinRecordatorios,
     ConsultaModificada,
     DatosInvalidos,
     NoEncontrado,
@@ -89,6 +90,34 @@ def test_registrar_consulta_con_permiso_guarda_datos_auditoria_y_12_sistemas(
     assert len(estados) == 12
     assert estados.pop(SistemaCorporal.OIDOS) == (EstadoSistema.ANORMAL, "Otitis externa")
     assert set(estados.values()) == {(EstadoSistema.NO_EVALUADO, None)}
+
+
+def test_registrar_y_editar_consulta_con_control_sin_consentimiento_falla(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    con_control = _datos(propietario, fecha_control=date(2027, 1, 5), enviar_recordatorio=True)
+    with pytest.raises(ClienteSinRecordatorios):
+        registrar_consulta(db_session, propietario, paciente_sin_consentimiento.id, con_control)
+
+    sin_aviso = _datos(propietario, fecha_control=date(2027, 1, 5), enviar_recordatorio=False)
+    consulta = registrar_consulta(
+        db_session, propietario, paciente_sin_consentimiento.id, sin_aviso
+    )
+    with pytest.raises(ClienteSinRecordatorios):
+        editar_consulta(
+            db_session, propietario, consulta.id, con_control, version_esperada=consulta.version
+        )
+    assert consulta.enviar_recordatorio is False
+
+
+def test_registrar_consulta_sin_control_no_exige_consentimiento(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    consulta = registrar_consulta(
+        db_session, propietario, paciente_sin_consentimiento.id, _datos(propietario)
+    )
+
+    assert consulta.id is not None
 
 
 def test_registrar_consulta_sin_permiso_lanza_permiso_denegado(

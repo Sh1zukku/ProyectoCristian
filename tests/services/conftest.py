@@ -81,6 +81,13 @@ def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Pac
 
 
 @pytest.fixture
+def paciente_sin_consentimiento(db_session: Session, propietario: Usuario) -> Paciente:
+    """Paciente de un cliente que no aceptó recordatorios por ningún canal."""
+    cliente = crear_cliente(db_session, propietario, DatosCliente(nombre="Sin", apellido="Aviso"))
+    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
+
+
+@pytest.fixture
 def fabrica(db_session: Session) -> Callable[[], Session]:
     """Sesiones propias sobre la conexión del test, como las que abre la app."""
     conexion = db_session.connection()

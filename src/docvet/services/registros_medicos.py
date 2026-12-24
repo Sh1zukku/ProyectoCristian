@@ -16,7 +16,12 @@ from sqlalchemy import func, select, union_all
 from sqlalchemy.orm import Session
 
 from docvet.db.mixins import AnuladoMixin
-from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida
+from docvet.errores import (
+    ClienteSinRecordatorios,
+    DatosInvalidos,
+    NoEncontrado,
+    OperacionNoPermitida,
+)
 from docvet.models.clinica import Consulta
 from docvet.models.estudios import Estudio
 from docvet.models.paciente import Paciente
@@ -66,6 +71,19 @@ def validar_fecha_en_vida(paciente: Paciente, fecha: date, que: str) -> None:
         raise DatosInvalidos(f"{que} es anterior al nacimiento del paciente.")
     if paciente.fecha_fallecimiento is not None and fecha > paciente.fecha_fallecimiento:
         raise DatosInvalidos(f"{que} es posterior al fallecimiento del paciente.")
+
+
+def exigir_consentimiento(
+    paciente: Paciente, enviar_recordatorio: bool, proxima: date | None
+) -> None:
+    """Rechaza un recordatorio con próxima fecha para un cliente que no aceptó ninguno.
+
+    Sin próxima fecha no hay nada que recordar: el registro se guarda igual.
+    """
+    if enviar_recordatorio and proxima is not None and not paciente.cliente.acepta_recordatorios:
+        raise ClienteSinRecordatorios(
+            "El cliente no quiere recordatorios: activalos en su ficha o desmarcá la casilla."
+        )
 
 
 def marcar_anulado(registro: AnuladoMixin, actor: Usuario, motivo: str) -> None:

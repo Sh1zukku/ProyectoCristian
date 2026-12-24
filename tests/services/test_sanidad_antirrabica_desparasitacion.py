@@ -10,7 +10,12 @@ import pytest
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
-from docvet.errores import DatosInvalidos, OperacionNoPermitida, PermisoDenegado
+from docvet.errores import (
+    ClienteSinRecordatorios,
+    DatosInvalidos,
+    OperacionNoPermitida,
+    PermisoDenegado,
+)
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import TipoDesparasitacion
 from docvet.models.usuario import Usuario
@@ -110,6 +115,41 @@ def test_registrar_desparasitacion_interna_y_externa(
     ]
     assert externa.tipo is TipoDesparasitacion.EXTERNA
     assert sanidad.obtener_desparasitacion(db_session, propietario, interna.id) is interna
+
+
+@pytest.mark.parametrize(
+    ("registrar", "editar", "datos"),
+    [
+        pytest.param(
+            sanidad.registrar_antirrabica,
+            sanidad.editar_antirrabica,
+            _antirrabica(),
+            id="antirrabica",
+        ),
+        pytest.param(
+            sanidad.registrar_desparasitacion,
+            sanidad.editar_desparasitacion,
+            _desparasitacion().model_copy(update={"fecha_proximo_tratamiento": date(2027, 3, 1)}),
+            id="desparasitacion",
+        ),
+    ],
+)
+def test_recordatorio_sin_consentimiento_falla_al_registrar_y_al_editar(
+    db_session: Session,
+    propietario: Usuario,
+    paciente_sin_consentimiento: Paciente,
+    registrar: Callable[..., Any],
+    editar: Callable[..., Any],
+    datos: Any,
+) -> None:
+    with pytest.raises(ClienteSinRecordatorios):
+        registrar(db_session, propietario, paciente_sin_consentimiento.id, datos)
+
+    sin_aviso = datos.model_copy(update={"enviar_recordatorio": False})
+    registro = registrar(db_session, propietario, paciente_sin_consentimiento.id, sin_aviso)
+    with pytest.raises(ClienteSinRecordatorios):
+        editar(db_session, propietario, registro.id, datos)
+    assert registro.enviar_recordatorio is False
 
 
 @pytest.mark.parametrize("tipo", TIPOS)
