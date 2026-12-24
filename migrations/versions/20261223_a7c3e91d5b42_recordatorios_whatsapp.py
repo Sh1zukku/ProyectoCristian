@@ -7,6 +7,7 @@ Create Date: 2026-12-23 12:00:00.000000-03:00
 """
 
 from collections.abc import Sequence
+from datetime import date
 
 import sqlalchemy as sa
 from alembic import op
@@ -67,28 +68,31 @@ def upgrade() -> None:
     )
     # Los clientes que hoy ya tienen un recordatorio vigente conservan el aviso:
     # se les marca el consentimiento en los dos canales.
+    # El día se pasa desde Python: CURRENT_DATE depende de la zona horaria de la sesión.
     op.execute(
-        """
+        sa.text(
+            """
         UPDATE cliente
         SET recordatorios_por_correo = true, recordatorios_por_whatsapp = true
         WHERE id IN (
             SELECT p.cliente_id FROM vacuna r JOIN paciente p ON p.id = r.paciente_id
             WHERE r.enviar_recordatorio AND NOT r.anulado
-              AND r.fecha_proxima_dosis >= CURRENT_DATE
+              AND r.fecha_proxima_dosis >= :hoy
             UNION
             SELECT p.cliente_id FROM antirrabica r JOIN paciente p ON p.id = r.paciente_id
             WHERE r.enviar_recordatorio AND NOT r.anulado
-              AND r.fecha_proximo_refuerzo >= CURRENT_DATE
+              AND r.fecha_proximo_refuerzo >= :hoy
             UNION
             SELECT p.cliente_id FROM desparasitacion r JOIN paciente p ON p.id = r.paciente_id
             WHERE r.enviar_recordatorio AND NOT r.anulado
-              AND r.fecha_proximo_tratamiento >= CURRENT_DATE
+              AND r.fecha_proximo_tratamiento >= :hoy
             UNION
             SELECT p.cliente_id FROM consulta r JOIN paciente p ON p.id = r.paciente_id
             WHERE r.enviar_recordatorio AND NOT r.anulado
-              AND r.fecha_control >= CURRENT_DATE
+              AND r.fecha_control >= :hoy
         )
         """
+        ).bindparams(hoy=date.today())
     )
 
 

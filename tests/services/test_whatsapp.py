@@ -13,7 +13,7 @@ from docvet.models.paciente import Paciente
 from docvet.models.usuario import Usuario
 from docvet.models.whatsapp import AvisoWhatsapp
 from docvet.services import sanidad, whatsapp
-from docvet.services.clientes import dar_de_baja_cliente, editar_cliente
+from docvet.services.clientes import crear_cliente, dar_de_baja_cliente, editar_cliente
 from docvet.services.clinica import registrar_consulta
 from docvet.services.esquemas import DatosAntirrabica, DatosConsulta, DatosVacuna
 from docvet.services.pacientes import crear_paciente, dar_de_baja_paciente, marcar_fallecido
@@ -215,6 +215,26 @@ def test_excluye_cliente_sin_whatsapp(
     assert avisos_whatsapp(db_session, propietario, HOY, HOY) == []
 
 
+def test_ordena_clientes_sin_distinguir_acentos(
+    db_session: Session, propietario: Usuario, luna: Paciente
+) -> None:
+    for apellido in ("Zapata", "Perez Alvarez", "Perez", "Álvarez"):
+        otro = crear_cliente(
+            db_session, propietario, DATOS_CLIENTE.model_copy(update={"apellido": apellido})
+        )
+        otra = crear_paciente(db_session, propietario, otro.id, FIRULAIS)
+        _vacuna(db_session, propietario, otra, HOY)
+
+    avisos = avisos_whatsapp(db_session, propietario, HOY, HOY)
+
+    assert [a.cliente.split(",")[0] for a in avisos] == [
+        "Álvarez",
+        "Perez",
+        "Perez Alvarez",
+        "Zapata",
+    ]
+
+
 def test_telefono_alternativo_y_sin_telefono(
     db_session: Session, propietario: Usuario, cliente: Cliente, luna: Paciente
 ) -> None:
@@ -276,6 +296,16 @@ def test_desmarcar_conserva_la_fila(
     assert filas[0].enviado is False
     assert filas[0].created_by == propietario.id
     assert filas[0].updated_by == empleado.id
+
+
+def test_la_fila_nueva_guarda_creador_y_editor(
+    db_session: Session, empleado: Usuario, cliente: Cliente
+) -> None:
+    marcar_enviado(db_session, empleado, cliente.id, HOY, True)
+
+    (fila,) = _filas(db_session)
+    assert fila.created_by == empleado.id
+    assert fila.updated_by == empleado.id
 
 
 def test_cliente_inexistente(db_session: Session, propietario: Usuario) -> None:

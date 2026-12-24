@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import urllib.parse
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -40,10 +41,12 @@ def numero_whatsapp(texto: str | None, internacional: bool) -> str | None:
     """Convierte un teléfono escrito a mano al formato de wa.me (solo dígitos).
 
     Un argentino válido da ``549`` + 10 dígitos. Un internacional (con ``+``)
-    da entre 8 y 15 dígitos. Si hay duda, devuelve ``None``.
+    da entre 8 y 15 dígitos, salvo que empiece con ``54``: entonces es argentino y
+    se normaliza igual (con el 9 de celular). Sin la marca, un ``+`` de otro país
+    da ``None``. Si hay duda, devuelve ``None``.
     """
     digitos = re.sub(r"\D", "", texto or "")
-    if internacional:
+    if internacional and not digitos.startswith("54"):
         return (
             digitos if (texto or "").strip().startswith("+") and 8 <= len(digitos) <= 15 else None
         )
@@ -65,6 +68,16 @@ def numero_whatsapp(texto: str | None, internacional: bool) -> str | None:
         )
     # Ninguna característica empieza con 15: es un celular sin característica.
     return "549" + digitos if len(digitos) == 10 and not digitos.startswith("15") else None
+
+
+def _sin_acentos(texto: str) -> str:
+    descompuesto = unicodedata.normalize("NFKD", texto.casefold())
+    return "".join(c for c in descompuesto if not unicodedata.combining(c))
+
+
+def _orden_cliente(aviso: "AvisoCliente") -> tuple[str, str, int]:
+    apellido, _, nombre = aviso.cliente.partition(", ")
+    return _sin_acentos(apellido), _sin_acentos(nombre), aviso.cliente_id
 
 
 def avisos_whatsapp(session: Session, actor: Usuario, fecha: date, hoy: date) -> list[AvisoCliente]:
@@ -107,7 +120,7 @@ def avisos_whatsapp(session: Session, actor: Usuario, fecha: date, hoy: date) ->
                 enlace=enlace,
             )
         )
-    return sorted(avisos, key=lambda a: a.cliente.casefold())
+    return sorted(avisos, key=_orden_cliente)
 
 
 def marcar_enviado(
@@ -130,7 +143,11 @@ def marcar_enviado(
             with session.begin_nested():
                 session.add(
                     AvisoWhatsapp(
-                        cliente_id=cliente_id, fecha=fecha, enviado=enviado, created_by=actor.id
+                        cliente_id=cliente_id,
+                        fecha=fecha,
+                        enviado=enviado,
+                        created_by=actor.id,
+                        updated_by=actor.id,
                     )
                 )
             return

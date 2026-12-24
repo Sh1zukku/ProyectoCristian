@@ -1,4 +1,5 @@
 import sys
+from datetime import date
 from pathlib import Path
 
 from alembic import command
@@ -177,3 +178,30 @@ def test_migracion_marca_los_canales_de_clientes_con_recordatorios_vigentes(
         ("c", False, False, False, False),
         ("d", False, False, False, False),
     ]
+
+
+def test_migracion_usa_el_dia_local_y_no_el_de_la_zona_de_postgresql(
+    base_aparte: Engine, url_aparte: str, monkeypatch
+) -> None:
+    """Un control para hoy conserva el consentimiento aunque PostgreSQL ya esté en mañana."""
+    config = configuracion_alembic(url_aparte)
+    command.upgrade(config, "94ff891aae2b")
+    with base_aparte.begin() as c:
+        c.execute(text("INSERT INTO cliente (id, nombre, apellido) VALUES (1, 'a', 'Pérez')"))
+        c.execute(
+            text("INSERT INTO paciente (id, cliente_id, nombre, especie) VALUES (1, 1, 'T', 'F')")
+        )
+        c.execute(
+            text(
+                "INSERT INTO vacuna (paciente_id, nombre_comercial, fecha_aplicacion, "
+                "fecha_proxima_dosis, enviar_recordatorio) "
+                "VALUES (1, 'V', :ayer, :hoy, true)"
+            ),
+            {"ayer": date.fromordinal(date.today().toordinal() - 30), "hoy": date.today()},
+        )
+    monkeypatch.setenv("PGTZ", "Pacific/Kiritimati")  # UTC+14: su CURRENT_DATE va adelantado
+
+    command.upgrade(config, "head")
+
+    with base_aparte.connect() as c:
+        assert c.execute(text("SELECT recordatorios_por_whatsapp FROM cliente")).scalar() is True
