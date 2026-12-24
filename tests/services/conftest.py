@@ -39,7 +39,13 @@ def empleado(db_session: Session, propietario: Usuario) -> Usuario:
     return crear_usuario(db_session, propietario, DATOS_EMPLEADO)
 
 
-DATOS_CLIENTE = DatosCliente(nombre="María", apellido="Pérez", telefono="351 555-1234")
+DATOS_CLIENTE = DatosCliente(
+    nombre="María",
+    apellido="Pérez",
+    telefono="351 555-1234",
+    recordatorios_por_correo=True,
+    recordatorios_por_whatsapp=True,
+)
 
 
 @pytest.fixture
@@ -71,6 +77,13 @@ FIRULAIS = DatosPaciente(
 
 @pytest.fixture
 def paciente(db_session: Session, propietario: Usuario, cliente: Cliente) -> Paciente:
+    return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
+
+
+@pytest.fixture
+def paciente_sin_consentimiento(db_session: Session, propietario: Usuario) -> Paciente:
+    """Paciente de un cliente que no aceptó recordatorios por ningún canal."""
+    cliente = crear_cliente(db_session, propietario, DatosCliente(nombre="Sin", apellido="Aviso"))
     return crear_paciente(db_session, propietario, cliente.id, FIRULAIS)
 
 

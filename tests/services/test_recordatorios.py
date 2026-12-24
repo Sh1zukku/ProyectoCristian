@@ -483,3 +483,55 @@ def test_recordatorios_activos_lo_ve_cualquier_usuario_activo(
     db_session.flush()
     with pytest.raises(PermisoDenegado):
         recordatorios_activos(db_session, empleado)
+
+
+# --- Consentimiento ---
+
+
+def _canales(*, correo: bool, whatsapp: bool) -> Any:
+    return DATOS_CLIENTE.model_copy(
+        update={
+            "correo": CORREO,
+            "recordatorios_por_correo": correo,
+            "recordatorios_por_whatsapp": whatsapp,
+        }
+    )
+
+
+def test_cliente_sin_correo_como_canal_no_tiene_avisos(
+    db_session: Session, propietario: Usuario, cliente: Cliente, cargar: Cargador
+) -> None:
+    cargar.vacuna()
+    editar_cliente(db_session, propietario, cliente.id, _canales(correo=False, whatsapp=True))
+
+    assert avisos_deseados(db_session, HOY) == []
+
+
+def test_estado_sin_consentimiento(
+    db_session: Session,
+    propietario: Usuario,
+    cliente: Cliente,
+    cargar: Cargador,
+    config: ConfigRecordatorios,
+) -> None:
+    vacuna = cargar.vacuna()
+    editar_cliente(db_session, propietario, cliente.id, _canales(correo=False, whatsapp=False))
+
+    textos = textos_de_estado(db_session, propietario, cargar.paciente.id, HOY)
+
+    assert textos == {(TipoRegistro.VACUNA, vacuna.id): "El cliente no quiere recordatorios"}
+
+
+def test_estado_solo_whatsapp(
+    db_session: Session,
+    propietario: Usuario,
+    cliente: Cliente,
+    cargar: Cargador,
+    config: ConfigRecordatorios,
+) -> None:
+    vacuna = cargar.vacuna()
+    editar_cliente(db_session, propietario, cliente.id, _canales(correo=False, whatsapp=True))
+
+    textos = textos_de_estado(db_session, propietario, cargar.paciente.id, HOY)
+
+    assert textos == {(TipoRegistro.VACUNA, vacuna.id): "Sin correo"}

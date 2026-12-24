@@ -41,7 +41,12 @@ from tests.ui.soporte import ArchivosFalsos, AvisosFalsos, EjecutorInmediato
 DATOS_PROPIETARIO = NuevoUsuario(username="dueno", nombre="Dra. Vet", clave="clave-dueno")
 DATOS_EMPLEADO = NuevoUsuario(username="empleado", nombre="Juan Gómez", clave="clave-empleado")
 DATOS_CLIENTE = DatosCliente(
-    nombre="Laura", apellido="Gómez", telefono="11-4455-6677", dni_cuit="20123456"
+    nombre="Laura",
+    apellido="Gómez",
+    telefono="11-4455-6677",
+    dni_cuit="20123456",
+    recordatorios_por_correo=True,
+    recordatorios_por_whatsapp=True,
 )
 DATOS_PACIENTE = DatosPaciente(
     nombre="Toby",

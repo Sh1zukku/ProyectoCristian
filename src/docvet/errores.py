@@ -37,6 +37,10 @@ class ClienteDuplicado(DocVetError):
     """Ya existe un cliente con ese DNI/CUIT."""
 
 
+class ClienteSinRecordatorios(DocVetError):
+    """El cliente no aceptó recordatorios por ningún canal."""
+
+
 class ConsultaModificada(DocVetError):
     """Otra persona modificó la consulta mientras se la editaba."""
 

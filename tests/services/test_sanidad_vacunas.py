@@ -7,7 +7,13 @@ import pytest
 from sqlalchemy.orm import Session
 
 from docvet.auth.permisos import Permiso
-from docvet.errores import DatosInvalidos, NoEncontrado, OperacionNoPermitida, PermisoDenegado
+from docvet.errores import (
+    ClienteSinRecordatorios,
+    DatosInvalidos,
+    NoEncontrado,
+    OperacionNoPermitida,
+    PermisoDenegado,
+)
 from docvet.models.cliente import Cliente
 from docvet.models.paciente import Paciente
 from docvet.models.sanidad import Vacuna
@@ -62,6 +68,48 @@ def test_registrar_vacuna_con_permiso_registra_auditoria(
     assert vacuna.fecha_proxima_dosis == date(2027, 12, 1)
     assert vacuna.anulado is False
     assert vacuna.created_by == vacuna.updated_by == empleado.id
+
+
+def test_registrar_vacuna_con_recordatorio_sin_consentimiento_falla(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    with pytest.raises(ClienteSinRecordatorios, match="no quiere recordatorios"):
+        registrar_vacuna(db_session, propietario, paciente_sin_consentimiento.id, NOBIVAC)
+
+    assert listar_vacunas(db_session, propietario, paciente_sin_consentimiento.id) == []
+
+
+def test_registrar_vacuna_sin_recordatorio_sin_consentimiento_funciona(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    datos = NOBIVAC.model_copy(update={"enviar_recordatorio": False})
+
+    vacuna = registrar_vacuna(db_session, propietario, paciente_sin_consentimiento.id, datos)
+
+    assert vacuna.id is not None
+
+
+def test_vacuna_sin_proxima_dosis_no_exige_consentimiento(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    datos = _vacuna_del(date(2026, 12, 1))
+    assert datos.enviar_recordatorio is True
+
+    vacuna = registrar_vacuna(db_session, propietario, paciente_sin_consentimiento.id, datos)
+
+    assert vacuna.id is not None
+
+
+def test_editar_vacuna_con_recordatorio_sin_consentimiento_falla(
+    db_session: Session, propietario: Usuario, paciente_sin_consentimiento: Paciente
+) -> None:
+    sin_aviso = NOBIVAC.model_copy(update={"enviar_recordatorio": False})
+    vacuna = registrar_vacuna(db_session, propietario, paciente_sin_consentimiento.id, sin_aviso)
+
+    with pytest.raises(ClienteSinRecordatorios):
+        editar_vacuna(db_session, propietario, vacuna.id, NOBIVAC)
+
+    assert vacuna.enviar_recordatorio is False
 
 
 def test_registrar_vacuna_sin_permiso_lanza_permiso_denegado(

@@ -21,6 +21,7 @@ from docvet.models.usuario import Usuario
 from docvet.services.actor import actor_vigente
 from docvet.services.esquemas import DatosAntirrabica, DatosDesparasitacion, DatosVacuna
 from docvet.services.registros_medicos import (
+    exigir_consentimiento,
     marcar_anulado,
     paciente_para_cargar,
     validar_fecha_en_vida,
@@ -33,6 +34,13 @@ _CAMPO_FECHA: dict[type, str] = {
     Vacuna: "fecha_aplicacion",
     Antirrabica: "fecha_administracion",
     Desparasitacion: "fecha_administracion",
+}
+
+# Campo con la próxima fecha (la del recordatorio) de cada tipo de registro.
+_CAMPO_PROXIMA: dict[type, str] = {
+    Vacuna: "fecha_proxima_dosis",
+    Antirrabica: "fecha_proximo_refuerzo",
+    Desparasitacion: "fecha_proximo_tratamiento",
 }
 
 # Cómo nombrar la fecha en los mensajes de error.
@@ -149,6 +157,7 @@ def _registrar[R: RegistroSanitario](
     actor = _exigir(session, actor, Permiso.SANIDAD_EDITAR)
     paciente = paciente_para_cargar(session, paciente_id)
     validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]), _QUE_FECHA)
+    _exigir_consentimiento(paciente, modelo, datos)
     registro = modelo(paciente=paciente, created_by=actor.id, updated_by=actor.id)
     _aplicar(registro, datos)
     session.add(registro)
@@ -164,6 +173,7 @@ def _editar[R: RegistroSanitario](
     # Validar antes de tocar el objeto: un error no debe dejar cambios pendientes.
     paciente = paciente_para_cargar(session, registro.paciente_id)
     validar_fecha_en_vida(paciente, getattr(datos, _CAMPO_FECHA[modelo]), _QUE_FECHA)
+    _exigir_consentimiento(paciente, modelo, datos)
     _aplicar(registro, datos)
     registro.updated_by = actor.id
     session.flush()
@@ -213,6 +223,12 @@ def _registro_editable[R: RegistroSanitario](
     if registro.anulado:
         raise OperacionNoPermitida(f"{_NOMBRE[modelo].capitalize()} está anulada.")
     return registro
+
+
+def _exigir_consentimiento(paciente: Paciente, modelo: type, datos: BaseModel) -> None:
+    exigir_consentimiento(
+        paciente, datos.enviar_recordatorio, getattr(datos, _CAMPO_PROXIMA[modelo])
+    )
 
 
 def _aplicar(registro: RegistroSanitario, datos: BaseModel) -> None:

@@ -45,6 +45,10 @@ class Archivos(Protocol):
         """Falso si no hay ningún programa asociado."""
         ...
 
+    def abrir_enlace(self, url: str) -> bool:
+        """Abre ``url`` en el programa que corresponda (el navegador, WhatsApp)."""
+        ...
+
 
 class ArchivosQt:
     """Implementación real, con los diálogos del sistema."""
@@ -63,6 +67,9 @@ class ArchivosQt:
 
     def abrir(self, ruta: Path) -> bool:
         return QDesktopServices.openUrl(QUrl.fromLocalFile(str(ruta)))
+
+    def abrir_enlace(self, url: str) -> bool:
+        return QDesktopServices.openUrl(QUrl(url))
 
 
 def leer_hasta(ruta: Path, max_bytes: int) -> bytes:

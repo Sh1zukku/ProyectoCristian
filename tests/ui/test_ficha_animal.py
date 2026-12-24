@@ -57,7 +57,7 @@ def test_abrir_dos_veces_activa_la_misma_pestana(
 ):
     sesion = ventana.abrir(propietario)
     assert sesion.abrir_paciente(paciente.id) is sesion.abrir_paciente(paciente.id)
-    assert sesion.pestanas.count() == 1
+    assert sesion.pestanas.count() == 2
 
 
 def test_el_ampersand_del_duenio_se_ve_en_el_enlace(
@@ -86,7 +86,7 @@ def test_enlace_abre_la_ficha_del_cliente_sin_duplicarla(
     ficha_cliente = sesion.abrir_cliente(cliente.id)
     sesion.abrir_paciente(paciente.id).enlace_cliente.click()
     assert sesion.pestanas.currentWidget() is ficha_cliente
-    assert sesion.pestanas.count() == 2
+    assert sesion.pestanas.count() == 3
 
 
 def test_marcar_y_quitar_fallecido(

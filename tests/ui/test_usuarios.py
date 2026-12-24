@@ -69,7 +69,7 @@ def test_menu_usuarios_no_duplica_la_pestana(
     sesion = ventana.abrir(propietario)
     ventana.accion_usuarios.trigger()
     ventana.accion_usuarios.trigger()
-    assert sesion.pestanas.count() == 1
+    assert sesion.pestanas.count() == 2
 
 
 def test_no_puede_darse_de_baja_a_si_mismo(

@@ -169,10 +169,10 @@ def test_nueva_y_editar_abren_la_pestana(
     assert seccion.sesion.abrir_consulta(paciente.id) is nueva
     seccion.boton_editar.click()
     edicion = pestanas.currentWidget()
-    assert edicion is not nueva and pestanas.count() == 3
+    assert edicion is not nueva and pestanas.count() == 4
     seccion.lista.itemDoubleClicked.emit(seccion.lista.item(0, 1))
     assert seccion.sesion.abrir_consulta(paciente.id, consulta.id) is edicion
-    assert pestanas.count() == 3
+    assert pestanas.count() == 4
 
 
 def test_anular_y_mostrar_anuladas(
@@ -211,7 +211,7 @@ def test_sin_permisos_solo_se_lee(
     botones = (seccion.boton_nueva, seccion.boton_editar, seccion.boton_anular)
     assert all(boton.isHidden() for boton in botones)
     seccion.lista.itemDoubleClicked.emit(seccion.lista.item(0, 0))
-    assert seccion.sesion.pestanas.count() == 1
+    assert seccion.sesion.pestanas.count() == 2
     assert seccion.detalle.filas != []
 
 

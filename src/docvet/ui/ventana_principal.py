@@ -78,6 +78,10 @@ class VentanaPrincipal(QMainWindow):
         menu_sesion.addSeparator()
         menu_sesion.addAction(self.accion_salir)
 
+        self.accion_recordatorios_dia = QAction("Recordatorios de hoy", self)
+        self.accion_recordatorios_dia.triggered.connect(
+            lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_recordatorios_del_dia())
+        )
         self.accion_usuarios = QAction("Usuarios", self)
         self.accion_usuarios.triggered.connect(
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_usuarios())
@@ -91,6 +95,7 @@ class VentanaPrincipal(QMainWindow):
             lambda: self._en_sesion_actual(lambda sesion: sesion.abrir_mi_cuenta())
         )
         menu.addAction(self.accion_usuarios)
+        menu.addAction(self.accion_recordatorios_dia)
         menu.addAction(self.accion_recordatorios)
         menu.addAction(self.accion_mi_cuenta)
 
@@ -127,6 +132,7 @@ class VentanaPrincipal(QMainWindow):
         self.pestanas_usuarios.addTab(
             sesion, _icono_de_color(color_de_usuario(usuario.id)), sin_atajo(usuario.nombre)
         )
+        sesion.abrir_recordatorios_del_dia()
         return sesion
 
     def abrir_otra_sesion(self) -> None:

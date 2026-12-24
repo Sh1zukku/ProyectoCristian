@@ -5,20 +5,20 @@
   o un fallecimiento se reflejan solos en la siguiente comparación.
 - Un registro tiene aviso si la casilla está marcada, la próxima fecha es de hoy
   en adelante, no está anulado, el animal está activo y vivo, y el cliente está
-  activo y tiene correo.
+  activo, tiene correo y aceptó los recordatorios por correo.
 - Cancelar un aviso es desmarcar la casilla de su registro.
 """
 
 import hashlib
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from docvet.auth.permisos import Permiso, exigir_lectura, exigir_permiso
 from docvet.errores import NoEncontrado
@@ -123,25 +123,52 @@ def origen_de(recordatorio: Recordatorio) -> Origen:
     raise ValueError("El recordatorio no tiene registro.")  # lo impide un CHECK
 
 
+def registros_con_aviso(
+    session: Session, clase: TipoRegistro, *condiciones: ColumnElement[bool]
+) -> Iterable[tuple[Any, Paciente, Cliente]]:
+    """Registros con la casilla marcada, sin anular, de un animal activo y vivo y un cliente activo.
+
+    Suma las condiciones que pase quien llama (fecha, canal). Ordena por id del registro.
+    """
+    modelo = _TIPOS[clase].modelo
+    filas = session.execute(
+        select(modelo, Paciente, Cliente)
+        .join(Paciente, modelo.paciente_id == Paciente.id)
+        .join(Cliente, Paciente.cliente_id == Cliente.id)
+        .where(
+            modelo.enviar_recordatorio,
+            modelo.anulado.is_(False),
+            Paciente.activo,
+            Paciente.fallecido.is_(False),
+            Cliente.activo,
+            *condiciones,
+        )
+        .order_by(modelo.id)
+    )
+    return [tuple(fila) for fila in filas]
+
+
+def proxima_de(clase: TipoRegistro) -> InstrumentedAttribute[date]:
+    """La columna con la próxima fecha del tipo de registro."""
+    tipo = _TIPOS[clase]
+    return getattr(tipo.modelo, tipo.proxima)
+
+
+def motivo_de(clase: TipoRegistro, registro: Any) -> str:
+    """Cómo se nombra el registro en el aviso al cliente."""
+    return _TIPOS[clase].motivo(registro)
+
+
 def avisos_deseados(session: Session, hoy: date) -> list[AvisoDeseado]:
     """Todo lo que debería estar programado. No recibe actor: la usa la sincronización."""
     avisos = []
-    for clase, tipo in _TIPOS.items():
-        proxima = getattr(tipo.modelo, tipo.proxima)
-        filas = session.execute(
-            select(tipo.modelo, Paciente, Cliente)
-            .join(Paciente, tipo.modelo.paciente_id == Paciente.id)
-            .join(Cliente, Paciente.cliente_id == Cliente.id)
-            .where(
-                tipo.modelo.enviar_recordatorio,
-                proxima >= hoy,
-                tipo.modelo.anulado.is_(False),
-                Paciente.activo,
-                Paciente.fallecido.is_(False),
-                Cliente.activo,
-                Cliente.correo.is_not(None),
-            )
-            .order_by(tipo.modelo.id)
+    for clase in _TIPOS:
+        filas = registros_con_aviso(
+            session,
+            clase,
+            proxima_de(clase) >= hoy,
+            Cliente.correo.is_not(None),
+            Cliente.recordatorios_por_correo,
         )
         avisos += [_aviso(clase, *fila) for fila in filas]
     return avisos
@@ -261,7 +288,9 @@ def _texto(
     if not activos:
         return "Sin configurar"
     cliente = paciente.cliente
-    if not cliente.correo:
+    if not cliente.acepta_recordatorios:
+        return "El cliente no quiere recordatorios"
+    if not cliente.recordatorios_por_correo or not cliente.correo:
         return "Sin correo"
     if paciente.fallecido or not paciente.activo or not cliente.activo:
         return "No"
