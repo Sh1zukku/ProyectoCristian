@@ -224,9 +224,16 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - `ubicaciones.py`: configuración en `%PROGRAMDATA%\DocVet\` (`.env`, `config.toml`) y copias locales en `%PROGRAMDATA%\DocVet\respaldos\`.
    - **Cambio respecto del diseño:** `DocVet.exe --verificar` y `--restaurar` pasaron a `DocVetAdmin.exe verificar` y `DocVetAdmin.exe restaurar <archivo> [--reemplazar]`, un ejecutable de consola aparte, porque `DocVet.exe` no tiene consola.
    - Si cambia `correo/recordatorios.gs`, subir su `VERSION` (hoy 2; la copia a Drive la exige).
-9. ⏳ **Recordatorios por WhatsApp con links wa.me** (en curso desde 2026-12-23): pestaña «Recordatorios de hoy», abierta al iniciar cada sesión, con un link wa.me por cliente y una casilla «Enviado». Además, el consentimiento del cliente por canal (correo y WhatsApp) y la marca de número internacional en cada teléfono. Diseño en `docs/superpowers/specs/2026-12-23-fase-9-recordatorios-whatsapp-design.md` y plan en `docs/superpowers/plans/2026-12-23-fase-9-recordatorios-whatsapp.md`.
+9. ✅ **Recordatorios por WhatsApp con links wa.me** (completada el 2026-12-23): pestaña «Recordatorios de hoy», abierta al iniciar cada sesión, con un link wa.me por cliente y una casilla «Enviado». Además, el consentimiento del cliente por canal (correo y WhatsApp) y la marca de número internacional en cada teléfono. Diseño en `docs/superpowers/specs/2026-12-23-fase-9-recordatorios-whatsapp-design.md` y plan en `docs/superpowers/plans/2026-12-23-fase-9-recordatorios-whatsapp.md`.
    - Sin consentimiento no se pueden cargar recordatorios nuevos, y no sale ningún aviso.
    - Los clientes ya cargados con recordatorios vigentes arrancan con los dos canales marcados.
+   - **Pendiente, con la PC real:** la prueba manual del diseño (sección Verificación) con `uv run python -m docvet` y WhatsApp instalado.
+   - Piezas reutilizables:
+     - `registros_con_aviso` (`services/recordatorios.py`): la consulta base de los avisos, compartida por los correos y por WhatsApp.
+     - `services/whatsapp.py`: lista del día por cliente, texto del mensaje, enlace wa.me y marca «Enviado».
+     - `abrir_enlace` en `ContextoApp.archivos` (`ui/archivos.py`, con su falso en los tests): abre un enlace en el programa del sistema.
+     - `ui/whatsapp.py`: la pestaña «Recordatorios de hoy», que se abre al iniciar cada sesión (`VentanaPrincipal._crear_sesion`) y desde el menú.
+   - **Ajuste de las pruebas:** `DATOS_CLIENTE` ahora trae consentimiento, porque sin él no se cargan recordatorios. Las pruebas que cuentan pestañas suman la de «Recordatorios de hoy».
 
 ## Estrategia de tests
 - Se usa un PostgreSQL real con una base `docvet_test`, porque SQLite no se comporta igual con `bytea`, los enums y las fechas.

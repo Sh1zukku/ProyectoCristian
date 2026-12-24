@@ -1,6 +1,6 @@
 # Recordatorios por WhatsApp
 
-Comparación de opciones para mandar los recordatorios de DocVet por WhatsApp, además del correo. **Todavía no hay nada decidido.** Los pasos para configurar la API de Meta, con la cuenta y los pagos, están en [whatsapp-api-meta.md](whatsapp-api-meta.md).
+Comparación de opciones para mandar los recordatorios de DocVet por WhatsApp, además del correo. **La API de Meta sigue sin decidir.** Los links wa.me ya se implementaron en la fase 9 (pestaña «Recordatorios de hoy»). Los pasos para configurar la API de Meta, con la cuenta y los pagos, están en [whatsapp-api-meta.md](whatsapp-api-meta.md).
 
 Precios consultados el **2026-12-19**, en dólares y sin impuestos. Las tarifas de Meta se verificaron en su lista oficial el **2026-12-21**. Hay que volver a mirarlas antes de contratar.
 

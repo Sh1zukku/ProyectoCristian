@@ -15,6 +15,7 @@ from docvet.ui.contexto import ContextoApp
 from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario
 from docvet.ui.sesion_usuario import SesionUsuario
+from docvet.ui.whatsapp import RecordatoriosDelDiaPestana
 from tests.ui.conftest import VentanaDePrueba
 from tests.ui.soporte import AvisosFalsos, PestanaFalsa, base_caida
 
@@ -87,9 +88,28 @@ def test_el_menu_actua_sobre_la_sesion_activa(
     s2 = ventana.abrir(empleado)
     ventana.pestanas_usuarios.setCurrentWidget(s1)
     ventana.accion_usuarios.trigger()
-    assert s1.pestanas.count() == 1 and s2.pestanas.count() == 0
+    assert s1.pestanas.count() == 2 and s2.pestanas.count() == 1
     ventana.accion_cerrar_sesion.trigger()
     assert ventana.sesiones() == [s2]
+
+
+def test_la_sesion_abre_con_recordatorios_de_hoy(
+    qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario
+):
+    sesion = ventana.abrir(propietario)
+    assert isinstance(sesion.pestanas.currentWidget(), RecordatoriosDelDiaPestana)
+    assert sesion.pestanas.tabText(sesion.pestanas.currentIndex()) == "Recordatorios de hoy"
+
+
+def test_el_menu_reabre_la_pestana(qtbot: QtBot, ventana: VentanaDePrueba, propietario: Usuario):
+    sesion = ventana.abrir(propietario)
+    sesion.cerrar_pestana(0)
+    assert sesion.pestanas.count() == 0
+    ventana.accion_recordatorios_dia.trigger()
+    assert sesion.pestanas.count() == 1
+    assert isinstance(sesion.pestanas.currentWidget(), RecordatoriosDelDiaPestana)
+    ventana.accion_recordatorios_dia.trigger()
+    assert sesion.pestanas.count() == 1
 
 
 # --- Cerrar sesión ---

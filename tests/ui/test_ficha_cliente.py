@@ -65,7 +65,7 @@ def test_abrir_dos_veces_activa_la_misma_pestana(
 ):
     sesion = ventana.abrir(propietario)
     assert sesion.abrir_cliente(cliente.id) is sesion.abrir_cliente(cliente.id)
-    assert sesion.pestanas.count() == 1
+    assert sesion.pestanas.count() == 2
 
 
 def test_los_datos_se_muestran_como_texto_y_no_como_html_ni_atajos(

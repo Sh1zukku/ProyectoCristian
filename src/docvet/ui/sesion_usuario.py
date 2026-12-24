@@ -27,6 +27,7 @@ from docvet.ui.mi_cuenta import MiCuentaDialogo
 from docvet.ui.presentacion import color_de_usuario, rol_de, sin_atajo
 from docvet.ui.recordatorios import RecordatoriosPestana
 from docvet.ui.usuarios import UsuariosPestana
+from docvet.ui.whatsapp import RecordatoriosDelDiaPestana
 
 _ANCHOS_INICIALES = [340, 860]  # buscador y fichas
 MARCA_CAMBIOS = "● "
@@ -97,6 +98,13 @@ class SesionUsuario(QWidget):
 
     def abrir_recordatorios(self) -> None:
         self.abrir_pestana("recordatorios", "Recordatorios", lambda: RecordatoriosPestana(self))
+
+    def abrir_recordatorios_del_dia(self) -> RecordatoriosDelDiaPestana:
+        pestana = self.abrir_pestana(
+            "recordatorios_dia", "Recordatorios de hoy", lambda: RecordatoriosDelDiaPestana(self)
+        )
+        assert isinstance(pestana, RecordatoriosDelDiaPestana)
+        return pestana
 
     def abrir_mi_cuenta(self) -> None:
         MiCuentaDialogo(self).exec()

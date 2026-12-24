@@ -110,7 +110,7 @@ def test_doble_clic_abre_cliente_y_animal(
     sesion.buscador.resultados.itemDoubleClicked.emit(item_cliente, 0)
     sesion.buscador.resultados.itemDoubleClicked.emit(item_cliente.child(0), 0)
     titulos = [sesion.pestanas.tabText(i) for i in range(sesion.pestanas.count())]
-    assert titulos == ["Gómez, Laura", "Toby (Gómez)"]
+    assert titulos == ["Recordatorios de hoy", "Gómez, Laura", "Toby (Gómez)"]
 
 
 def test_enter_abre_el_elegido(
@@ -120,7 +120,7 @@ def test_enter_abre_el_elegido(
     arbol = sesion.buscador.resultados
     arbol.setCurrentItem(arbol.topLevelItem(0))
     qtbot.keyClick(arbol, Qt.Key.Key_Return)
-    assert sesion.pestanas.tabText(0) == "Gómez, Laura"
+    assert sesion.pestanas.tabText(1) == "Gómez, Laura"
 
 
 @pytest.mark.parametrize(
@@ -169,7 +169,7 @@ def test_cancelar_el_alta_no_abre_nada(
     sesion = ventana.abrir(propietario)
     monkeypatch.setattr(sesion.buscador, "abrir_nuevo_cliente", lambda: None)
     sesion.buscador.boton_nuevo_cliente.click()
-    assert sesion.pestanas.count() == 0
+    assert sesion.pestanas.count() == 1
 
 
 def test_nuevo_cliente_segun_el_permiso(

@@ -34,7 +34,7 @@ def test_abrir_pestana_no_duplica(qtbot: QtBot, ventana: VentanaDePrueba, propie
     sesion.abrir_pestana("x", "X", crear)
     sesion.abrir_pestana("y", "Y", crear)
     assert sesion.abrir_pestana("x", "X", crear) is creadas[0]
-    assert sesion.pestanas.count() == 2 and len(creadas) == 2
+    assert sesion.pestanas.count() == 3 and len(creadas) == 2
     assert sesion.pestanas.currentWidget() is creadas[0]
 
 
@@ -43,8 +43,8 @@ def test_cerrar_pestana_sin_cambios_no_pregunta(
 ):
     sesion = ventana.abrir(propietario)
     sesion.abrir_pestana("x", "Usuarios", QWidget)
-    assert sesion.cerrar_pestana(0) is True
-    assert sesion.pestanas.count() == 0 and avisos.confirmaciones == []
+    assert sesion.cerrar_pestana(1) is True
+    assert sesion.pestanas.count() == 1 and avisos.confirmaciones == []
 
 
 def test_cerrar_pestana_con_cambios_pregunta(
@@ -53,12 +53,12 @@ def test_cerrar_pestana_con_cambios_pregunta(
     sesion = ventana.abrir(propietario)
     sesion.abrir_pestana("x", CONSULTA, lambda: PestanaFalsa(cambios=True))
     avisos.respuesta_confirmar = False
-    assert sesion.cerrar_pestana(0) is False
-    assert sesion.pestanas.count() == 1
+    assert sesion.cerrar_pestana(1) is False
+    assert sesion.pestanas.count() == 2
     assert avisos.confirmaciones == [f"«{CONSULTA}» tiene cambios sin guardar. ¿Cerrarla igual?"]
     avisos.respuesta_confirmar = True
-    assert sesion.cerrar_pestana(0) is True
-    assert sesion.pestanas.count() == 0
+    assert sesion.cerrar_pestana(1) is True
+    assert sesion.pestanas.count() == 1
 
 
 def test_la_x_de_la_pestana_pregunta(
@@ -157,9 +157,9 @@ def test_los_avisos_muestran_el_titulo_sin_escapar(
 ):
     sesion = ventana.abrir(propietario)
     sesion.abrir_pestana("x", "Luna & Sol", lambda: PestanaFalsa(cambios=True))
-    assert sesion.pestanas.tabText(0) == "Luna && Sol"  # en la pestaña se ve «Luna & Sol»
+    assert sesion.pestanas.tabText(1) == "Luna && Sol"  # en la pestaña se ve «Luna & Sol»
     assert sesion.titulos_con_cambios() == ["Luna & Sol"]
-    sesion.cerrar_pestana(0)
+    sesion.cerrar_pestana(1)
     assert avisos.confirmaciones == ["«Luna & Sol» tiene cambios sin guardar. ¿Cerrarla igual?"]
 
 
@@ -170,11 +170,11 @@ def test_titular_marca_los_cambios_y_los_avisos_no_la_repiten(
     falsa = PestanaFalsa(cambios=True)
     sesion.abrir_pestana("x", CONSULTA, lambda: falsa)
     sesion.titular(falsa, CONSULTA)
-    assert sesion.pestanas.tabText(0) == f"● {CONSULTA}"
+    assert sesion.pestanas.tabText(1) == f"● {CONSULTA}"
     assert sesion.titulos_con_cambios() == [CONSULTA]
     falsa.cambios = False
     sesion.titular(falsa, CONSULTA)
-    assert sesion.pestanas.tabText(0) == CONSULTA
+    assert sesion.pestanas.tabText(1) == CONSULTA
 
 
 def test_intentar_avisa_el_error_a_quien_llama(

@@ -18,6 +18,7 @@ from docvet.services.clientes import buscar_clientes
 from docvet.services.clinica import listar_consultas
 from docvet.services.estudios import listar_estudios
 from docvet.services.usuarios import asignar_permisos
+from docvet.services.whatsapp import avisos_whatsapp
 from docvet.ui import sesion_usuario
 from docvet.ui.avisos_anteriores_dialogo import AvisosAnterioresDialogo
 from docvet.ui.cliente_dialogo import ClienteDialogo
@@ -155,10 +156,11 @@ def cargar_vacuna(
     nombre: str,
     proxima: date,
     vacuna_id: int | None = None,
+    aplicada: date | None = None,
 ) -> int:
     dialogo = SanidadDialogo(sesion, VACUNAS, paciente_id=paciente_id, registro_id=vacuna_id)
     dialogo.campos["nombre_comercial"].setText(nombre)
-    fijar_fecha(dialogo.campos["fecha_aplicacion"], date.today())
+    fijar_fecha(dialogo.campos["fecha_aplicacion"], aplicada or date.today())
     dialogo.campos["fecha_proxima_dosis"].fijar(proxima)
     guardar(dialogo)
     assert dialogo.registro_id is not None
@@ -188,6 +190,7 @@ def test_recorrido_de_un_recordatorio(
     alta.campos["nombre"].setText("Ana")
     alta.campos["apellido"].setText("Pérez")
     alta.campos["correo"].setText("ana@ejemplo.com")
+    alta.campos["telefono"].setText("11 5555-1234")
     alta.casilla_recordatorios.setChecked(True)
     guardar(alta)
     assert alta.cliente_id is not None
@@ -221,3 +224,20 @@ def test_recorrido_de_un_recordatorio(
     guardar(FallecimientoDialogo(sesion, toby))
     assert programados() == []
     assert google.enviados == {}
+
+    # WhatsApp: el cliente quiere recordatorios por ambos canales y hay un control hoy.
+    mishi = cargar_animal(sesion, alta.cliente_id, "Mishi", "Gato")
+    cargar_vacuna(
+        sesion, mishi, "Triple felina", date.today(), aplicada=date.today() - timedelta(days=365)
+    )
+    pestana = sesion.abrir_recordatorios_del_dia()
+    pestana.ver_hoy()
+    assert pestana.tabla.rowCount() == 1
+    assert pestana.tabla.item(0, 0).text().startswith("Pérez")
+    assert pestana.boton_enviar(0) is not None
+    assert not pestana.casilla_enviado(0).isChecked()
+    pestana.casilla_enviado(0).click()
+    with contexto.transaccion() as s:
+        (aviso,) = avisos_whatsapp(s, propietario, date.today(), date.today())
+        assert aviso.enviado
+    assert pestana.casilla_enviado(0).isChecked()

@@ -5,7 +5,7 @@ App de escritorio para veterinaria: Python 3.12, PostgreSQL, SQLAlchemy 2.0, Ale
 ## Estado
 - El plan aprobado está en [docs/PLAN.md](docs/PLAN.md). Leerlo al iniciar cada sesión y continuar desde la primera fase no completada. Al terminar una fase, marcarla como completada ahí.
 - **Etapa 1 (ficha médica): fases 0 a 8 completadas** (2026-12-18). Quedan pruebas con la PC y la cuenta de Gmail reales de la veterinaria, listadas en las fases 7d y 8 del plan.
-- **Fase 9 en curso:** recordatorios por WhatsApp con links wa.me, en la rama `fase-9-recordatorios-whatsapp`. Diseño y plan aprobados en `docs/superpowers/`. Falta ejecutar el plan con TDD.
+- **Fase 9 (recordatorios por WhatsApp con links wa.me) completada** (2026-12-23), en la rama `fase-9-recordatorios-whatsapp`. Queda solo la prueba manual con la PC real (ver la fase 9 del plan). Diseño y plan en `docs/superpowers/`.
 - Las etapas futuras (stock de productos y tickets de venta) todavía no tienen plan. Antes de empezar una, hacer brainstorming y diseño con el usuario.
 - Hay opciones investigadas pero **sin decidir**: [hosting de la base](docs/hosting-base-de-datos.md) e [IA](docs/inteligencia-artificial.md). La [API de WhatsApp](docs/whatsapp-api-meta.md) también está sin decidir: la fase 9 usa links wa.me. No implementar nada de eso sin que el usuario lo decida.
 
