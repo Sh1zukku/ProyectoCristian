@@ -101,6 +101,8 @@ class _Leido:
     # El de la consulta, que puede no estar más en la lista.
     veterinario: tuple[int, str] | None
     recordatorios: bool  # si están configurados
+    por_correo: bool
+    por_whatsapp: bool
 
 
 class ConsultaPestana(QWidget):
@@ -242,13 +244,16 @@ class ConsultaPestana(QWidget):
             consulta = obtener_consulta(session, actor, self.consulta_id)
             veterinario = (consulta.veterinario_id, consulta.veterinario.nombre)
         paciente = obtener_paciente(session, actor, self.paciente_id)
+        cliente = obtener_cliente(session, actor, paciente.cliente_id)
         return _Leido(
             paciente=paciente,
-            cliente=obtener_cliente(session, actor, paciente.cliente_id),
+            cliente=cliente,
             veterinarios=[(v.id, v.nombre) for v in listar_veterinarios(session, actor)],
             consulta=consulta,
             veterinario=veterinario,
             recordatorios=recordatorios_activos(session, actor),
+            por_correo=cliente.recordatorios_por_correo,
+            por_whatsapp=cliente.recordatorios_por_whatsapp,
         )
 
     def _mostrar(self, leido: _Leido) -> None:
@@ -278,7 +283,12 @@ class ConsultaPestana(QWidget):
         for campo, widget in self.campos.items():
             _fijar(widget, None if consulta is None else getattr(consulta, campo))
         self.recordatorio.fijar(consulta is None or consulta.enviar_recordatorio)
-        self.recordatorio.mostrar(leido.cliente.correo, leido.recordatorios)
+        self.recordatorio.mostrar(
+            leido.cliente.correo,
+            leido.recordatorios,
+            por_correo=leido.por_correo,
+            por_whatsapp=leido.por_whatsapp,
+        )
         self.examen.fijar([] if consulta is None else consulta.sistemas)
 
     def _actualizar_tope(self) -> None:

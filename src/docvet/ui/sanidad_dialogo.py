@@ -40,6 +40,8 @@ class _Leido:
     registro: Any | None  # ``None`` en un alta
     correo: str | None
     recordatorios: bool  # si están configurados
+    por_correo: bool
+    por_whatsapp: bool
 
 
 class SanidadDialogo(QDialog):
@@ -84,7 +86,12 @@ class SanidadDialogo(QDialog):
                 self.recordatorio.seguir(widget)
                 formulario.addRow("", self.recordatorio)
         if leido is not None:
-            self.recordatorio.mostrar(leido.correo, leido.recordatorios)
+            self.recordatorio.mostrar(
+                leido.correo,
+                leido.recordatorios,
+                por_correo=leido.por_correo,
+                por_whatsapp=leido.por_whatsapp,
+            )
         if registro is not None:
             self.recordatorio.fijar(registro.enviar_recordatorio)
 
@@ -106,6 +113,8 @@ class SanidadDialogo(QDialog):
                 registro=registro,
                 correo=paciente.cliente.correo,
                 recordatorios=recordatorios_activos(session, actor),
+                por_correo=paciente.cliente.recordatorios_por_correo,
+                por_whatsapp=paciente.cliente.recordatorios_por_whatsapp,
             )
 
         hecho = self.sesion.intentar(leer, mostrar=self.mensaje.setText)
