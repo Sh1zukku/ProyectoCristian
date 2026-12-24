@@ -62,6 +62,7 @@ class ArchivosFalsos:
         self.nombres_sugeridos: list[str] = []
         self.abiertos: list[Path] = []
         self.respuesta_abrir = True
+        self.enlaces: list[str] = []
 
     def elegir_para_adjuntar(self, parent: QWidget | None) -> list[Path]:
         return self.para_adjuntar
@@ -73,6 +74,10 @@ class ArchivosFalsos:
     def abrir(self, ruta: Path) -> bool:
         self.abiertos.append(ruta)
         return self.respuesta_abrir
+
+    def abrir_enlace(self, url: str) -> bool:
+        self.enlaces.append(url)
+        return True
 
 
 class PestanaFalsa(QWidget):
