@@ -235,6 +235,12 @@ Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` 
      - `ui/whatsapp.py`: la pestaña «Recordatorios de hoy», que se abre al iniciar cada sesión (`VentanaPrincipal._crear_sesion`) y desde el menú.
    - **Ajuste de las pruebas:** `DATOS_CLIENTE` ahora trae consentimiento, porque sin él no se cargan recordatorios. Las pruebas que cuentan pestañas suman la de «Recordatorios de hoy».
 
+## Para la próxima versión
+- **Activar el ícono** (preparado el 2026-12-26, todavía sin usar; diseño en `docs/superpowers/specs/2026-12-26-icono-design.md`):
+  1. En `empaquetado/docvet.spec`, agregar `icon=os.path.join(RAIZ, "empaquetado", "docvet.ico")` a los dos `EXE`.
+  2. Para el ícono de las ventanas: sumar `docvet.ico` a `datas` en `docvet.spec` y llamar a `setWindowIcon` sobre la `QApplication`, resolviendo la ruta tanto en el ejecutable como con `uv run python -m docvet`.
+  3. Armar el ejecutable y mirar el ícono en el Explorador, el acceso directo y la barra de tareas.
+
 ## Estrategia de tests
 - Se usa un PostgreSQL real con una base `docvet_test`, porque SQLite no se comporta igual con `bytea`, los enums y las fechas.
 - La URL se toma de `DOCVET_TEST_DATABASE_URL`.
